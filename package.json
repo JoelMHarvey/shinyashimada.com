@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.122.0",
-    "@netlify/blobs": "^11.1.9",
+    "@netlify/blobs": "^11.1.12",
     "pg": "^8.23.1",
     "zod": "^4.5.4"
   },
