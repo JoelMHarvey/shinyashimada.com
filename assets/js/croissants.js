@@ -11,7 +11,8 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var esc = Shell.esc;
+  var html = DOM.html;
+  var setHTML = DOM.setHTML;
 
   var criteria = [];
   var bakeries = [];
@@ -191,20 +192,19 @@
       [I18N.t('cr.stat.avgPrice'), avgPrice ? '¥' + Math.round(avgPrice) : '—', '']
     ];
 
-    $('stats').innerHTML = cells.map(function (c) {
-      return '<div class="stat"><p class="stat__label">' + esc(c[0]) + '</p>' +
-        '<p class="stat__value">' + esc(c[1]) + '</p>' +
-        (c[2] ? '<p class="stat__note">' + esc(c[2]) + '</p>' : '') + '</div>';
-    }).join('');
+    setHTML($('stats'), html`${cells.map(function (c) {
+      return html`<div class="stat"><p class="stat__label">${c[0]}</p><p class="stat__value">${c[1]}</p>${
+        c[2] ? html`<p class="stat__note">${c[2]}</p>` : ''}</div>`;
+    })}`);
   }
 
   function renderLeaderboard(aggs) {
     var host = $('leaderboard');
     if (!aggs.length) {
-      host.innerHTML =
-        '<div class="empty-state"><div class="empty-state__icon">🥐</div>' +
-        '<h3>' + esc(I18N.t('cr.board.empty')) + '</h3>' +
-        '<p>' + esc(I18N.t('cr.board.emptyBody')) + '</p></div>';
+      setHTML(host, html`<div class="empty-state"><div class="empty-state__icon">🥐</div>${[
+        html`<h3>${I18N.t('cr.board.empty')}</h3>`,
+        html`<p>${I18N.t('cr.board.emptyBody')}</p>`
+      ]}</div>`);
       return;
     }
 
@@ -265,7 +265,7 @@
   function renderFilters() {
     var host = $('filter-status');
     var opts = [['all', 'cr.f.all'], ['tasted', 'cr.f.tasted'], ['toTry', 'cr.f.toTry']];
-    host.innerHTML = '';
+    host.textContent = '';
     opts.forEach(function (o) {
       var btn = document.createElement('button');
       btn.type = 'button';
@@ -304,7 +304,7 @@
       return x.name.localeCompare(y.name, I18N.locale());
     });
 
-    host.innerHTML = '';
+    host.textContent = '';
     rows.forEach(function (r) {
       var hit = aggByKey[r.key];
 
@@ -316,21 +316,23 @@
       card.setAttribute('tabindex', '0');
       card.setAttribute('data-selected', String(compare.indexOf(r.key) !== -1));
 
-      card.innerHTML =
-        (hit && hit.rank <= 3 ? '<span class="rank-medal" data-rank="' + hit.rank + '">' + hit.rank + '</span>' : '') +
-        '<span class="bakery-card__head">' +
-          '<span><span class="bakery-card__name">' + esc(r.name) + '</span>' +
-          (r.area ? '<br><span class="bakery-card__area">' + esc(r.area) + '</span>' : '') + '</span>' +
-          (hit
-            ? '<span class="score-badge"><b>' + fmtScore(hit.agg.score) + '</b><span>/10</span></span>'
-            : '<span class="chip">' + esc(I18N.t('cr.card.toTry')) + '</span>') +
-        '</span>' +
-        (r.note ? '<span class="bakery-card__note">' + esc(r.note) + '</span>' : '') +
-        (hit
-          ? '<span class="bakery-card__meta"><span class="chip chip--terracotta">' +
-            esc(hit.agg.count === 1 ? I18N.t('cr.card.tastings1') : I18N.t('cr.card.tastings', { n: hit.agg.count })) +
-            '</span>' + (hit.agg.avgPrice ? '<span class="chip">\u00a5' + Math.round(hit.agg.avgPrice) + '</span>' : '') + '</span>'
-          : '');
+      setHTML(card, html`${[
+        hit && hit.rank <= 3 ? html`<span class="rank-medal" data-rank="${hit.rank}">${hit.rank}</span>` : '',
+        html`<span class="bakery-card__head">${[
+          html`<span><span class="bakery-card__name">${r.name}</span>${
+            r.area ? html`<br><span class="bakery-card__area">${r.area}</span>` : ''}</span>`,
+          hit
+            ? html`<span class="score-badge"><b>${fmtScore(hit.agg.score)}</b><span>/10</span></span>`
+            : html`<span class="chip">${I18N.t('cr.card.toTry')}</span>`
+        ]}</span>`,
+        r.note ? html`<span class="bakery-card__note">${r.note}</span>` : '',
+        hit
+          ? html`<span class="bakery-card__meta">${[
+            html`<span class="chip chip--terracotta">${hit.agg.count === 1 ? I18N.t('cr.card.tastings1') : I18N.t('cr.card.tastings', { n: hit.agg.count })}</span>`,
+            hit.agg.avgPrice ? html`<span class="chip">\u00a5${Math.round(hit.agg.avgPrice)}</span>` : ''
+          ]}</span>`
+          : ''
+      ]}`);
 
       function open() { openBakery(r.key, r.name); }
       card.addEventListener('click', open);
@@ -388,23 +390,22 @@
 
     if (!list.length) {
       var b = bakeryById[key];
-      body.innerHTML =
-        (b ? '<p class="muted">' + esc(I18N.pick(b.area)) + '</p><p>' + esc(I18N.pick(b.note)) + '</p>' : '') +
-        '<div class="empty-state"><div class="empty-state__icon">🥐</div><p>' +
-        esc(I18N.t('cr.detail.none')) + '</p></div>';
+      setHTML(body, html`${b ? html`<p class="muted">${I18N.pick(b.area)}</p><p>${I18N.pick(b.note)}</p>` : ''}${
+        html`<div class="empty-state"><div class="empty-state__icon">🥐</div><p>${I18N.t('cr.detail.none')}</p></div>`}`);
     } else {
-      body.innerHTML =
-        '<div id="bakery-chart" class="mb-2"></div>' +
-        '<h3 style="font-size:1rem">' + esc(I18N.t('cr.detail.history')) + '</h3>' +
-        '<ul class="tasting-list">' + list.map(function (t) {
+      setHTML(body, html`<div id="bakery-chart" class="mb-2"></div>${[
+        html`<h3 style="font-size:1rem">${I18N.t('cr.detail.history')}</h3>`,
+        html`<ul class="tasting-list">${list.map(function (t) {
           var s = scoreOf(t);
-          return '<li><time>' + esc(t.date ? I18N.formatDate(t.date) : '—') + '</time>' +
-            '<span class="t-score">' + (s === null ? '—' : fmtScore(s)) + '</span>' +
-            '<span class="t-note">' + esc(t.notes || '') +
-            (t.who ? ' <span class="muted tiny">· ' + esc(I18N.t('cr.who.' + t.who)) + '</span>' : '') + '</span>' +
-            '<button type="button" class="btn btn--ghost btn--sm" data-edit="' + esc(t.id) + '">' +
-            esc(I18N.t('common.edit')) + '</button></li>';
-        }).join('') + '</ul>';
+          return html`<li>${[
+            html`<time>${t.date ? I18N.formatDate(t.date) : '—'}</time>`,
+            html`<span class="t-score">${s === null ? '—' : fmtScore(s)}</span>`,
+            html`<span class="t-note">${t.notes || ''}${
+              t.who ? html` <span class="muted tiny">· ${I18N.t('cr.who.' + t.who)}</span>` : ''}</span>`,
+            html`<button type="button" class="btn btn--ghost btn--sm" data-edit="${t.id}">${I18N.t('common.edit')}</button>`
+          ]}</li>`;
+        })}</ul>`
+      ]}`);
 
       if (agg) {
         Charts.bars(document.getElementById('bakery-chart'), {
@@ -439,17 +440,17 @@
   /* ---------------------------------------------------------------- form -- */
 
   function buildScoreRows(values) {
-    $('t-scores').innerHTML = criteria.map(function (c) {
+    setHTML($('t-scores'), html`${criteria.map(function (c) {
       var v = (values && typeof values[c.id] === 'number') ? values[c.id] : 7;
-      return '<div class="score-row">' +
-        '<div class="score-row__head">' +
-          '<label class="score-row__label" for="sc-' + esc(c.id) + '">' + esc(I18N.pick(c.name)) + '</label>' +
-          '<span class="score-row__value" id="scv-' + esc(c.id) + '">' + v + '</span>' +
-        '</div>' +
-        '<p class="score-row__hint">' + esc(I18N.pick(c.hint)) + '</p>' +
-        '<input type="range" id="sc-' + esc(c.id) + '" min="1" max="10" step="1" value="' + v + '">' +
-      '</div>';
-    }).join('');
+      return html`<div class="score-row">${[
+        html`<div class="score-row__head">${[
+          html`<label class="score-row__label" for="sc-${c.id}">${I18N.pick(c.name)}</label>`,
+          html`<span class="score-row__value" id="scv-${c.id}">${v}</span>`
+        ]}</div>`,
+        html`<p class="score-row__hint">${I18N.pick(c.hint)}</p>`,
+        html`<input type="range" id="sc-${c.id}" min="1" max="10" step="1" value="${v}">`
+      ]}</div>`;
+    })}`);
 
     criteria.forEach(function (c) {
       var input = document.getElementById('sc-' + c.id);
@@ -459,17 +460,15 @@
   }
 
   function buildBakeryOptions(selected) {
-    var html = '<option value="">' + esc(I18N.t('cr.form.other')) + '</option>';
-    bakeries.slice().sort(function (a, b) { return a.name.localeCompare(b.name, I18N.locale()); })
-      .forEach(function (b) {
-        html += '<option value="' + esc(b.id) + '">' + esc(b.name) + ' — ' + esc(I18N.pick(b.area)) + '</option>';
-      });
-    $('t-bakery').innerHTML = html;
+    var sorted = bakeries.slice().sort(function (a, b) { return a.name.localeCompare(b.name, I18N.locale()); });
+    setHTML($('t-bakery'), html`<option value="">${I18N.t('cr.form.other')}</option>${sorted.map(function (b) {
+      return html`<option value="${b.id}">${b.name} — ${I18N.pick(b.area)}</option>`;
+    })}`);
     $('t-bakery').value = selected || '';
 
-    $('t-who').innerHTML = ['both', 'shin', 'joel'].map(function (w) {
-      return '<option value="' + w + '">' + esc(I18N.t('cr.who.' + w)) + '</option>';
-    }).join('');
+    setHTML($('t-who'), html`${['both', 'shin', 'joel'].map(function (w) {
+      return html`<option value="${w}">${I18N.t('cr.who.' + w)}</option>`;
+    })}`);
   }
 
   function openTaster(id, presetBakery, presetCustom) {

@@ -11,7 +11,8 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var esc = Shell.esc;
+  var html = DOM.html;
+  var setHTML = DOM.setHTML;
 
   var settings = null;
   var boards = [];
@@ -104,17 +105,14 @@
       : null;
 
     $('tr-form').hidden = true;
-    $('tr-status').innerHTML =
-      '<div class="notice notice--danger"><span class="notice__icon">⚠️</span><div>' +
-      esc(key ? I18N.t(key) : (err.message || I18N.t('common.error'))) +
-      '</div></div>';
+    setHTML($('tr-status'), html`<div class="notice notice--danger"><span class="notice__icon">⚠️</span><div>${
+      key ? I18N.t(key) : (err.message || I18N.t('common.error'))}</div></div>`);
   }
 
   function fillSelect(el, items, selected, placeholder) {
-    el.innerHTML = '<option value="">' + esc(placeholder) + '</option>' +
-      items.map(function (i) {
-        return '<option value="' + esc(i.id) + '">' + esc(i.name) + '</option>';
-      }).join('');
+    setHTML(el, html`<option value="">${placeholder}</option>${items.map(function (i) {
+      return html`<option value="${i.id}">${i.name}</option>`;
+    })}`);
     el.value = selected || '';
   }
 
@@ -127,7 +125,7 @@
 
   function renderResult(result, wasPreview) {
     var host = $('tr-result');
-    if (!result) { host.innerHTML = ''; return; }
+    if (!result) { host.textContent = ''; return; }
 
     var bits = [];
     if (result.created.length) bits.push(I18N.t('tr.res.created', { n: result.created.length }));
@@ -137,24 +135,23 @@
     if (wasPreview) bits.push(I18N.t('tr.res.preview'));
 
     var tone = result.errors && result.errors.length ? 'notice--danger' : 'notice--green';
-    host.innerHTML =
-      '<div class="notice ' + tone + '"><span class="notice__icon">' +
-      (result.errors && result.errors.length ? '⚠️' : '✓') + '</span><div>' +
-      esc(bits.join(' · ')) +
-      (result.created.length
-        ? '<br><span class="tiny muted">' + result.created.slice(0, 6).map(function (c) {
-            return esc(c.name);
-          }).join('<br>') + '</span>'
-        : '') +
-      (result.errors && result.errors.length
-        ? '<br><span class="tiny">' + esc(result.errors.map(function (e) { return e.message; }).join(' · ')) + '</span>'
-        : '') +
-      '</div></div>';
+    setHTML(host, html`<div class="notice ${tone}"><span class="notice__icon">${
+      result.errors && result.errors.length ? '⚠️' : '✓'}</span><div>${[
+      bits.join(' · '),
+      result.created.length
+        ? html`<br><span class="tiny muted">${result.created.slice(0, 6).map(function (c, i) {
+            return i ? html`<br>${c.name}` : c.name;
+          })}</span>`
+        : '',
+      result.errors && result.errors.length
+        ? html`<br><span class="tiny">${result.errors.map(function (e) { return e.message; }).join(' · ')}</span>`
+        : ''
+    ]}</div></div>`);
   }
 
   function open() {
-    $('tr-result').innerHTML = '';
-    $('tr-status').innerHTML = '<div class="center" style="padding:1rem"><span class="spinner"></span></div>';
+    $('tr-result').textContent = '';
+    setHTML($('tr-status'), html`<div class="center" style="padding:1rem"><span class="spinner"></span></div>`);
     $('tr-form').hidden = true;
     $('trello').showModal();
 
@@ -165,7 +162,7 @@
       })
       .then(function (p) {
         boards = p.boards || [];
-        $('tr-status').innerHTML = '';
+        $('tr-status').textContent = '';
         $('tr-form').hidden = false;
         fillSelect($('tr-board'), boards, settings.boardId, I18N.t('tr.choose'));
         $('tr-lang').value = settings.lang || I18N.lang;
@@ -200,7 +197,7 @@
     var next = currentSettings();
     if (!next.listId) { Shell.toast(I18N.t('tr.needList'), 'error'); return; }
 
-    $('tr-result').innerHTML = '<div class="center" style="padding:.6rem"><span class="spinner"></span></div>';
+    setHTML($('tr-result'), html`<div class="center" style="padding:.6rem"><span class="spinner"></span></div>`);
     // Save first, so a sync always uses what is on screen.
     save().then(function (ok) {
       if (!ok) return;

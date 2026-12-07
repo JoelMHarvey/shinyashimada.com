@@ -15,7 +15,8 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var esc = Shell.esc;
+  var html = DOM.html;
+  var setHTML = DOM.setHTML;
 
   I18N.extend({
     'st.cloud':   { en: 'Sync', ja: '同期', es: 'Sync' },
@@ -92,8 +93,7 @@
   }
 
   function chip(label, state, tone, hint) {
-    return '<span class="chip ' + tone + '" title="' + esc(hint || '') + '">' +
-      esc(label) + ' · ' + esc(state) + '</span>';
+    return html`<span class="chip ${tone}" title="${hint || ''}">${label} · ${state}</span>`;
   }
 
   function render(results) {
@@ -107,10 +107,8 @@
     var tr = results.trello;
     if (tr.status === 200) {
       var enabled = tr.body.settings && tr.body.settings.enabled && tr.body.settings.listId;
-      out.push('<button type="button" class="chip ' + (enabled ? 'chip--green' : 'chip--sky') +
-        '" id="st-trello" style="cursor:pointer;border:0" title="' +
-        esc(I18N.t(enabled ? 'st.hint.trelloOn' : 'st.hint.trelloOff')) + '">' +
-        esc(I18N.t('st.trello')) + ' · ' + esc(I18N.t(enabled ? 'st.on' : 'st.ready')) + '</button>');
+      out.push(html`<button type="button" class="chip ${enabled ? 'chip--green' : 'chip--sky'}" id="st-trello" style="cursor:pointer;border:0" title="${
+        I18N.t(enabled ? 'st.hint.trelloOn' : 'st.hint.trelloOff')}">${I18N.t('st.trello')} · ${I18N.t(enabled ? 'st.on' : 'st.ready')}</button>`);
     } else if (tr.body.code === 'no-trello') {
       out.push(chip(I18N.t('st.trello'), I18N.t('st.missing'), 'chip--gold', I18N.t('st.hint.trelloKeys')));
     } else if (tr.status !== 0) {
@@ -127,7 +125,7 @@
       out.push(chip(I18N.t('st.camera'), I18N.t('st.problem'), 'chip--danger', cam.body.error || ''));
     }
 
-    $('integrations').innerHTML = out.join('');
+    setHTML($('integrations'), html`${out}`);
 
     var trelloChip = $('st-trello');
     if (trelloChip) {
@@ -158,7 +156,7 @@
   }
 
   document.addEventListener('langchange', function () {
-    if ($('integrations').innerHTML) refresh();
+    if ($('integrations').hasChildNodes()) refresh();
   });
 
   start();

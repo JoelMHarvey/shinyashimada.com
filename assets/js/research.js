@@ -13,7 +13,8 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var esc = Shell.esc;
+  var html = DOM.html;
+  var setHTML = DOM.setHTML;
 
   var FOLDER_KEY = 'ss.rh.folders';
   var TAG_KEY = 'ss.rh.tags';
@@ -130,13 +131,13 @@
   }
 
   function renderNav() {
-    $('rh-nav').innerHTML = VIEWS.map(function (v) {
-      return '<li><button type="button" data-view="' + v.id + '" aria-current="' +
-        (view === v.id && !activeFolder && !activeTag) + '">' +
-        '<span aria-hidden="true">' + v.icon + '</span>' +
-        '<span>' + esc(I18N.t('rh.v.' + v.id)) + '</span>' +
-        '<span class="count">0</span></button></li>';
-    }).join('');
+    setHTML($('rh-nav'), html`${VIEWS.map(function (v) {
+      return html`<li><button type="button" data-view="${v.id}" aria-current="${view === v.id && !activeFolder && !activeTag}">${[
+        html`<span aria-hidden="true">${v.icon}</span>`,
+        html`<span>${I18N.t('rh.v.' + v.id)}</span>`,
+        html`<span class="count">0</span>`
+      ]}</button></li>`;
+    })}`);
 
     $('rh-nav').querySelectorAll('[data-view]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -150,16 +151,13 @@
 
   function renderFolders() {
     var host = $('rh-folders');
-    host.innerHTML =
-      '<li><button type="button" data-folder="" aria-current="' + (view === 'library' && !activeFolder && !activeTag) + '">' +
-      '<span>' + esc(I18N.t('rh.allDocs')) + '</span><span class="count">0</span></button></li>' +
-      folders.map(function (f) {
-        return '<li><button type="button" data-folder="' + esc(f.id) + '" aria-current="' +
-          (activeFolder === f.id) + '"><span>' + esc(f.name) + '</span>' +
-          '<span class="count">0</span></button>' +
-          '<button type="button" class="rh__folder-del" data-del-folder="' + esc(f.id) + '" ' +
-          'aria-label="' + esc(I18N.t('common.delete')) + '">×</button></li>';
-      }).join('');
+    setHTML(host, html`<li><button type="button" data-folder="" aria-current="${view === 'library' && !activeFolder && !activeTag}">${
+      html`<span>${I18N.t('rh.allDocs')}</span><span class="count">0</span>`}</button></li>${folders.map(function (f) {
+        return html`<li>${[
+          html`<button type="button" data-folder="${f.id}" aria-current="${activeFolder === f.id}"><span>${f.name}</span><span class="count">0</span></button>`,
+          html`<button type="button" class="rh__folder-del" data-del-folder="${f.id}" aria-label="${I18N.t('common.delete')}">×</button>`
+        ]}</li>`;
+      })}`);
 
     host.querySelectorAll('[data-folder]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -182,13 +180,12 @@
   }
 
   function renderTags() {
-    $('rh-tags').innerHTML = tags.map(function (t) {
-      return '<li><button type="button" data-tag="' + esc(t.id) + '" aria-current="' +
-        (activeTag === t.id) + '"><span>#' + esc(t.name) + '</span>' +
-        '<span class="count">0</span></button>' +
-        '<button type="button" class="rh__folder-del" data-del-tag="' + esc(t.id) + '" ' +
-        'aria-label="' + esc(I18N.t('common.delete')) + '">×</button></li>';
-    }).join('');
+    setHTML($('rh-tags'), html`${tags.map(function (t) {
+      return html`<li>${[
+        html`<button type="button" data-tag="${t.id}" aria-current="${activeTag === t.id}"><span>#${t.name}</span><span class="count">0</span></button>`,
+        html`<button type="button" class="rh__folder-del" data-del-tag="${t.id}" aria-label="${I18N.t('common.delete')}">×</button>`
+      ]}</li>`;
+    })}`);
 
     $('rh-tags').querySelectorAll('[data-tag]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -219,18 +216,19 @@
     $('rh-hint').textContent = I18N.t('rh.hint');
 
     var buttons = TOOLBARS[folder || tag ? 'library' : view] || [];
-    $('rh-toolbar').innerHTML = buttons.length
-      ? '<div class="rh__toolbar">' + buttons.map(function (k) {
-          return '<button class="btn btn--ghost btn--sm" disabled>' + esc(I18N.t(k)) + '</button>';
-        }).join('') + '<span class="tiny muted">' + esc(I18N.t('rh.t.disabled')) + '</span></div>'
-      : '';
+    setHTML($('rh-toolbar'), buttons.length
+      ? html`<div class="rh__toolbar">${buttons.map(function (k) {
+          return html`<button class="btn btn--ghost btn--sm" disabled>${I18N.t(k)}</button>`;
+        })}<span class="tiny muted">${I18N.t('rh.t.disabled')}</span></div>`
+      : html``);
 
     var key = folder || tag ? 'library' : view;
-    $('rh-body').innerHTML =
-      '<div class="rh__empty"><div class="rh__empty__icon">' +
-      (VIEWS.filter(function (v) { return v.id === key; })[0] || { icon: '📄' }).icon +
-      '</div><h3>' + esc(I18N.t('rh.e.' + key)) + '</h3>' +
-      '<p>' + esc(I18N.t('rh.eb.' + key)) + '</p></div>';
+    var icon = (VIEWS.filter(function (v) { return v.id === key; })[0] || { icon: '📄' }).icon;
+    setHTML($('rh-body'), html`<div class="rh__empty">${[
+      html`<div class="rh__empty__icon">${icon}</div>`,
+      html`<h3>${I18N.t('rh.e.' + key)}</h3>`,
+      html`<p>${I18N.t('rh.eb.' + key)}</p>`
+    ]}</div>`);
   }
 
   function render() {

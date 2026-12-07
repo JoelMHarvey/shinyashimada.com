@@ -15,7 +15,8 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var esc = Shell.esc;
+  var html = DOM.html;
+  var setHTML = DOM.setHTML;
 
   /* ====================================================================== */
   /*  Strings                                                               */
@@ -317,14 +318,13 @@
 
   function stars(rating, interactive) {
     var n = Number(rating) || 0;
-    var out = '';
+    var out = [];
     for (var i = 1; i <= 5; i++) {
-      out += interactive
-        ? '<button type="button" class="star" data-star="' + i + '" aria-label="' + i + '"' +
-          (i <= n ? ' data-on="true"' : '') + '>★</button>'
-        : '<span class="star" ' + (i <= n ? 'data-on="true"' : '') + ' aria-hidden="true">★</span>';
+      out.push(interactive
+        ? html`<button type="button" class="star" data-star="${i}" aria-label="${i}"${i <= n ? html` data-on="true"` : ''}>★</button>`
+        : html`<span class="star" ${i <= n ? html`data-on="true"` : ''} aria-hidden="true">★</span>`);
     }
-    return out;
+    return html`${out}`;
   }
 
   function renderStats() {
@@ -352,10 +352,9 @@
     ];
     if (mags.length) cells.splice(1, 0, ['lib.stat.magazines', mags.length]);
 
-    $('stats').innerHTML = cells.map(function (c) {
-      return '<div class="stat"><div class="stat__value">' + I18N.formatNumber(c[1]) +
-             '</div><div class="stat__label">' + esc(I18N.t(c[0])) + '</div></div>';
-    }).join('');
+    setHTML($('stats'), html`${cells.map(function (c) {
+      return html`<div class="stat"><div class="stat__value">${I18N.formatNumber(c[1])}</div><div class="stat__label">${I18N.t(c[0])}</div></div>`;
+    })}`);
   }
 
   function cardFor(b) {
@@ -365,35 +364,29 @@
     /* No catalogue carries covers for back issues, so a magazine gets the one
        thing the shelf photo does show: the yellow border and its date. */
     var art = cover
-      ? '<img class="book__cover" src="' + esc(cover) + '" alt="" loading="lazy" ' +
-        'onerror="this.classList.add(\'is-broken\')">'
+      ? html`<img class="book__cover" src="${cover}" alt="" loading="lazy" onerror="this.classList.add('is-broken')">`
       : mag
         ? issueCover(b)
-        : '<div class="book__cover book__cover--blank" style="--spine-hue:' + spineHue(b) + '">' +
-          '<span>' + esc(b.title || '?') + '</span></div>';
+        : html`<div class="book__cover book__cover--blank" style="--spine-hue:${spineHue(b)}"><span>${b.title || '?'}</span></div>`;
 
-    return '<article class="book" role="button" tabindex="0" data-id="' + esc(b.id) + '">' +
-      art +
-      '<div class="book__body">' +
-        '<h3 class="book__title">' + esc(b.title || '—') + '</h3>' +
-        (mag
-          ? (b.subtitle ? '<p class="book__author">' + esc(b.subtitle) + '</p>' : '')
-          : (authorLine(b) ? '<p class="book__author">' + esc(authorLine(b)) + '</p>' : '')) +
-        '<div class="book__meta">' +
-          (mag
-            ? '<span class="chip chip--issue">' + esc(I18N.t('lib.kind.magazine')) + '</span>'
-            : '<span class="' + STATUS_CHIP[status] + '">' + esc(I18N.t('lib.status.' + status)) + '</span>') +
-          '<span class="chip chip--terracotta">' + esc(I18N.t('lib.owner.' + ownerOf(b))) + '</span>' +
-          (needsCheck(b) ? '<span class="chip chip--danger" title="' +
-            esc(I18N.t('lib.check.' + b.confidence)) + '">' + esc(I18N.t('lib.check.chip')) + '</span>' : '') +
-          (b.publishedYear ? '<span class="tiny muted">' + esc(b.publishedYear) + '</span>' : '') +
-        '</div>' +
-        (b.rating ? '<div class="stars stars--sm">' + stars(b.rating, false) + '</div>' : '') +
-        (b.description ? '<p class="book__desc">' + esc(b.description) + '</p>' : '') +
-        (mag && (b.subjects || []).length
-          ? '<p class="book__desc">' + esc(b.subjects.join(' · ')) + '</p>' : '') +
-      '</div>' +
-    '</article>';
+    var byline = mag ? b.subtitle : authorLine(b);
+    return html`<article class="book" role="button" tabindex="0" data-id="${b.id}">${art}<div class="book__body">${[
+        html`<h3 class="book__title">${b.title || '—'}</h3>`,
+        byline ? html`<p class="book__author">${byline}</p>` : '',
+        html`<div class="book__meta">${[
+          mag
+            ? html`<span class="chip chip--issue">${I18N.t('lib.kind.magazine')}</span>`
+            : html`<span class="${STATUS_CHIP[status]}">${I18N.t('lib.status.' + status)}</span>`,
+          html`<span class="chip chip--terracotta">${I18N.t('lib.owner.' + ownerOf(b))}</span>`,
+          needsCheck(b)
+            ? html`<span class="chip chip--danger" title="${I18N.t('lib.check.' + b.confidence)}">${I18N.t('lib.check.chip')}</span>`
+            : '',
+          b.publishedYear ? html`<span class="tiny muted">${b.publishedYear}</span>` : ''
+        ]}</div>`,
+        b.rating ? html`<div class="stars stars--sm">${stars(b.rating, false)}</div>` : '',
+        b.description ? html`<p class="book__desc">${b.description}</p>` : '',
+        mag && (b.subjects || []).length ? html`<p class="book__desc">${b.subjects.join(' · ')}</p>` : ''
+      ]}</div></article>`;
   }
 
   function render() {
@@ -424,17 +417,16 @@
     var empty = $('empty');
 
     if (!shown.length) {
-      grid.innerHTML = '';
+      grid.textContent = '';
       var filtered = books().length > 0;
-      empty.innerHTML =
-        '<div class="empty-state__icon">' + (filtered ? '🔍' : '📚') + '</div>' +
-        '<h2>' + esc(I18N.t(filtered ? 'lib.empty.filtered' : 'lib.empty.title')) + '</h2>' +
-        '<p class="muted">' + esc(I18N.t(filtered ? 'lib.empty.filteredBody' : 'lib.empty.body')) + '</p>' +
-        (filtered
-          ? '<button type="button" class="btn btn--ghost btn--sm mt-1" id="clear-filters">' +
-            esc(I18N.t('lib.clearFilters')) + '</button>'
-          : '<button type="button" class="btn mt-1" id="do-import">' +
-            esc(I18N.t('lib.import')) + '</button>');
+      setHTML(empty, html`${[
+        html`<div class="empty-state__icon">${filtered ? '🔍' : '📚'}</div>`,
+        html`<h2>${I18N.t(filtered ? 'lib.empty.filtered' : 'lib.empty.title')}</h2>`,
+        html`<p class="muted">${I18N.t(filtered ? 'lib.empty.filteredBody' : 'lib.empty.body')}</p>`,
+        filtered
+          ? html`<button type="button" class="btn btn--ghost btn--sm mt-1" id="clear-filters">${I18N.t('lib.clearFilters')}</button>`
+          : html`<button type="button" class="btn mt-1" id="do-import">${I18N.t('lib.import')}</button>`
+      ]}`);
       empty.classList.remove('hidden');
       var clear = $('clear-filters');
       if (clear) clear.addEventListener('click', function () {
@@ -450,8 +442,8 @@
     }
 
     empty.classList.add('hidden');
-    empty.innerHTML = '';
-    grid.innerHTML = shown.map(cardFor).join('');
+    empty.textContent = '';
+    setHTML(grid, html`${shown.map(cardFor)}`);
   }
 
   function syncFilterControls() {
@@ -473,10 +465,9 @@
     });
 
     var sel = $('f-shelf');
-    sel.innerHTML = '<option value="all">' + esc(I18N.t('common.all')) + '</option>' +
-      names.map(function (n) {
-        return '<option value="' + esc(n) + '">' + esc(n) + '</option>';
-      }).join('');
+    setHTML(sel, html`<option value="all">${I18N.t('common.all')}</option>${names.map(function (n) {
+      return html`<option value="${n}">${n}</option>`;
+    })}`);
     // A shelf that no longer exists must not leave the list silently empty.
     if (filters.shelf !== 'all' && names.indexOf(filters.shelf) === -1) filters.shelf = 'all';
     sel.value = filters.shelf;
@@ -502,7 +493,7 @@
 
   function row(labelKey, value) {
     if (value === null || value === undefined || value === '') return '';
-    return '<div class="kv"><dt>' + esc(I18N.t(labelKey)) + '</dt><dd>' + esc(value) + '</dd></div>';
+    return html`<div class="kv"><dt>${I18N.t(labelKey)}</dt><dd>${value}</dd></div>`;
   }
 
   /* Four buttons rather than a select behind an edit form. Marking a book as
@@ -512,7 +503,7 @@
      shows only those is 105 copies of the same picture. What tells one issue
      from another is its date and what was on the cover, so the placeholder
      leads with the year and carries the lead story underneath. */
-  function issueCover(b) {
+  function issueCover(b, coverClass) {
     /* Only an actual four-digit year gets the large type. Splitting on the last
        word instead would set "publication" in 24px on every special that has no
        date on its spine. */
@@ -522,30 +513,26 @@
     var month = (m ? m[1] : sub).trim();
     var lead = (b.subjects || [])[0] || '';
 
-    return '<div class="book__cover book__cover--issue">' +
-      (month ? '<span class="issue__month">' + esc(month) + '</span>' : '') +
-      (year ? '<span class="issue__year">' + esc(year) + '</span>' : '') +
-      (lead ? '<span class="issue__lead">' + esc(lead) + '</span>' : '') +
-    '</div>';
+    return html`<div class="${coverClass || 'book__cover'} book__cover--issue">${[
+      month ? html`<span class="issue__month">${month}</span>` : '',
+      year ? html`<span class="issue__year">${year}</span>` : '',
+      lead ? html`<span class="issue__lead">${lead}</span>` : ''
+    ]}</div>`;
   }
 
   function statusSwitcher(current) {
-    return '<div class="status-set" role="group">' + STATUSES.map(function (st) {
-      return '<button type="button" class="status-set__btn" data-set-status="' + st + '"' +
-        (st === current ? ' aria-pressed="true"' : ' aria-pressed="false"') + '>' +
-        esc(I18N.t('lib.status.' + st)) + '</button>';
-    }).join('') + '</div>';
+    return html`<div class="status-set" role="group">${STATUSES.map(function (st) {
+      return html`<button type="button" class="status-set__btn" data-set-status="${st}" aria-pressed="${st === current}">${I18N.t('lib.status.' + st)}</button>`;
+    })}</div>`;
   }
 
   /* Who has it is worth recording, but not worth blocking on: the status is
      already set by the time this appears, and a blank name is allowed. */
   function lentToRow(b) {
-    return '<div class="lent-row">' +
-      '<input type="text" id="lent-who" value="' + esc(b.lentTo || '') + '" ' +
-      'placeholder="' + esc(I18N.t('lib.d.lentWho')) + '">' +
-      '<button type="button" class="btn btn--ghost btn--sm" id="lent-save">' +
-      esc(I18N.t('lib.d.lentSave')) + '</button>' +
-    '</div>';
+    return html`<div class="lent-row">${[
+      html`<input type="text" id="lent-who" value="${b.lentTo || ''}" placeholder="${I18N.t('lib.d.lentWho')}">`,
+      html`<button type="button" class="btn btn--ghost btn--sm" id="lent-save">${I18N.t('lib.d.lentSave')}</button>`
+    ]}</div>`;
   }
 
   function setStatus(id, next) {
@@ -590,59 +577,53 @@
     var status = statusOf(b);
 
     $('detail-title').textContent = b.title || '—';
-    $('detail-body').innerHTML =
-      '<div class="detail-grid">' +
-        (cover
-          ? '<img class="detail__cover" src="' + esc(cover) + '" alt="">'
-          : isMagazine(b)
-            ? issueCover(b).replace('book__cover book__cover--issue',
-                                    'detail__cover book__cover--issue')
-            : '<div class="detail__cover book__cover--blank" style="--spine-hue:' + spineHue(b) + '">' +
-              '<span>' + esc(b.title || '?') + '</span></div>') +
-        '<div>' +
-          (b.subtitle ? '<p class="detail__subtitle">' + esc(b.subtitle) + '</p>' : '') +
-          (authorLine(b)
-            ? '<p class="detail__authors">' + esc(I18N.t('lib.d.by', { authors: authorLine(b) })) + '</p>'
-            : '') +
-          '<div class="flex items-center gap-1 wrap-flex mb-1">' +
-            /* Status is a book idea, so a magazine keeps its chip and sits out
-               of the switcher — the same line the stat tiles take. */
-            (isMagazine(b)
-              ? '<span class="chip chip--issue">' + esc(I18N.t('lib.kind.magazine')) + '</span>'
-              : statusSwitcher(status)) +
-            '<span class="chip chip--terracotta">' + esc(I18N.t('lib.owner.' + ownerOf(b))) + '</span>' +
-          '</div>' +
-          (!isMagazine(b) && status === 'lent' ? lentToRow(b) : '') +
-          '<div class="stars">' + stars(b.rating, false) +
-            (b.rating ? '' : ' <span class="tiny muted">' + esc(I18N.t('lib.rating.none')) + '</span>') +
-          '</div>' +
-          '<dl class="kv-list">' +
-            row('lib.d.publisher', b.publisher) +
-            row('lib.d.published', b.publishedYear) +
-            row('lib.d.pages', b.pages ? I18N.formatNumber(b.pages) : '') +
-            row('lib.d.isbn', b.isbn13 || b.isbn10) +
-            row('lib.d.language', b.language) +
-            row('lib.d.shelf', b.location) +
-            row('lib.d.lentTo', status === 'lent' ? b.lentTo : '') +
-            row('lib.d.lentSince', status === 'lent' && b.lentAt ? I18N.formatDate(b.lentAt) : '') +
-            row('lib.d.added', b.createdAt ? I18N.formatDate(b.createdAt) : '') +
-          '</dl>' +
-        '</div>' +
-      '</div>' +
-      ((b.subjects || []).length
-        ? '<div class="flex items-center gap-1 wrap-flex mt-1">' +
-          b.subjects.map(function (s) { return '<span class="chip">' + esc(s) + '</span>'; }).join('') +
-          '</div>'
-        : '') +
-      (needsCheck(b)
-        ? '<p class="notice notice--danger detail__check"><span class="notice__icon">⚠</span>' +
-          esc(I18N.t('lib.check.' + b.confidence)) + '</p>'
-        : '') +
-      (b.description ? '<p class="detail__desc">' + esc(b.description) + '</p>' : '') +
-      (b.notes
-        ? '<div class="detail__notes"><strong>' + esc(I18N.t('common.notes')) + '</strong>' +
-          '<p>' + esc(b.notes) + '</p></div>'
-        : '');
+    var art = cover
+      ? html`<img class="detail__cover" src="${cover}" alt="">`
+      : isMagazine(b)
+        ? issueCover(b, 'detail__cover')
+        : html`<div class="detail__cover book__cover--blank" style="--spine-hue:${spineHue(b)}"><span>${b.title || '?'}</span></div>`;
+
+    setHTML($('detail-body'), html`<div class="detail-grid">${art}<div>${[
+        b.subtitle ? html`<p class="detail__subtitle">${b.subtitle}</p>` : '',
+        authorLine(b)
+          ? html`<p class="detail__authors">${I18N.t('lib.d.by', { authors: authorLine(b) })}</p>`
+          : '',
+        html`<div class="flex items-center gap-1 wrap-flex mb-1">${[
+          /* Status is a book idea, so a magazine keeps its chip and sits out
+             of the switcher — the same line the stat tiles take. */
+          isMagazine(b)
+            ? html`<span class="chip chip--issue">${I18N.t('lib.kind.magazine')}</span>`
+            : statusSwitcher(status),
+          html`<span class="chip chip--terracotta">${I18N.t('lib.owner.' + ownerOf(b))}</span>`
+        ]}</div>`,
+        !isMagazine(b) && status === 'lent' ? lentToRow(b) : '',
+        html`<div class="stars">${stars(b.rating, false)}${
+          b.rating ? '' : html` <span class="tiny muted">${I18N.t('lib.rating.none')}</span>`}</div>`,
+        html`<dl class="kv-list">${[
+          row('lib.d.publisher', b.publisher),
+          row('lib.d.published', b.publishedYear),
+          row('lib.d.pages', b.pages ? I18N.formatNumber(b.pages) : ''),
+          row('lib.d.isbn', b.isbn13 || b.isbn10),
+          row('lib.d.language', b.language),
+          row('lib.d.shelf', b.location),
+          row('lib.d.lentTo', status === 'lent' ? b.lentTo : ''),
+          row('lib.d.lentSince', status === 'lent' && b.lentAt ? I18N.formatDate(b.lentAt) : ''),
+          row('lib.d.added', b.createdAt ? I18N.formatDate(b.createdAt) : '')
+        ]}</dl>`
+      ]}</div></div>${[
+      (b.subjects || []).length
+        ? html`<div class="flex items-center gap-1 wrap-flex mt-1">${b.subjects.map(function (s) {
+            return html`<span class="chip">${s}</span>`;
+          })}</div>`
+        : '',
+      needsCheck(b)
+        ? html`<p class="notice notice--danger detail__check"><span class="notice__icon">⚠</span>${I18N.t('lib.check.' + b.confidence)}</p>`
+        : '',
+      b.description ? html`<p class="detail__desc">${b.description}</p>` : '',
+      b.notes
+        ? html`<div class="detail__notes"><strong>${I18N.t('common.notes')}</strong><p>${b.notes}</p></div>`
+        : ''
+    ]}`);
 
     $('detail-body').querySelectorAll('[data-set-status]').forEach(function (btn) {
       btn.onclick = function () { setStatus(id, this.getAttribute('data-set-status')); };
@@ -959,7 +940,7 @@
     editingId = id;
     editorCover = undefined;
     lookupResults = [];
-    $('lookup-results').innerHTML = '';
+    $('lookup-results').textContent = '';
     $('lookup-input').value = '';
 
     var b = id ? store.get(id) : null;
@@ -993,7 +974,7 @@
 
   function renderRatingField() {
     var value = Number($('f-rating').value) || 0;
-    $('rating-stars').innerHTML = stars(value, true);
+    setHTML($('rating-stars'), stars(value, true));
     $('rating-stars').querySelectorAll('[data-star]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var n = Number(btn.getAttribute('data-star'));
@@ -1110,28 +1091,26 @@
     if (!q) return;
 
     var box = $('lookup-results');
-    box.innerHTML = '<p class="muted small">' + esc(I18N.t('lib.f.looking')) + '</p>';
+    setHTML(box, html`<p class="muted small">${I18N.t('lib.f.looking')}</p>`);
 
     lookup('q=' + encodeURIComponent(q))
       .then(function (results) {
         lookupResults = results;
         if (!results.length) {
-          box.innerHTML = '<p class="muted small">' + esc(I18N.t('lib.f.noResults')) + '</p>';
+          setHTML(box, html`<p class="muted small">${I18N.t('lib.f.noResults')}</p>`);
           return;
         }
-        box.innerHTML = results.map(function (r, i) {
-          return '<div class="hit">' +
-            (r.coverUrl ? '<img class="hit__cover" src="' + esc(r.coverUrl) + '" alt="" loading="lazy">' : '<div class="hit__cover"></div>') +
-            '<div class="hit__body">' +
-              '<strong>' + esc(r.title) + '</strong>' +
-              (r.authors && r.authors.length ? '<span class="tiny muted">' + esc(r.authors.join(', ')) + '</span>' : '') +
-              '<span class="tiny muted">' +
-                [r.publisher, r.publishedYear, r.isbn13].filter(Boolean).map(esc).join(' · ') +
-              '</span>' +
-            '</div>' +
-            '<button type="button" class="btn btn--sm" data-use="' + i + '">' + esc(I18N.t('lib.f.use')) + '</button>' +
-          '</div>';
-        }).join('');
+        setHTML(box, html`${results.map(function (r, i) {
+          return html`<div class="hit">${[
+            r.coverUrl ? html`<img class="hit__cover" src="${r.coverUrl}" alt="" loading="lazy">` : html`<div class="hit__cover"></div>`,
+            html`<div class="hit__body">${[
+              html`<strong>${r.title}</strong>`,
+              r.authors && r.authors.length ? html`<span class="tiny muted">${r.authors.join(', ')}</span>` : '',
+              html`<span class="tiny muted">${[r.publisher, r.publishedYear, r.isbn13].filter(Boolean).join(' · ')}</span>`
+            ]}</div>`,
+            html`<button type="button" class="btn btn--sm" data-use="${i}">${I18N.t('lib.f.use')}</button>`
+          ]}</div>`;
+        })}`);
         box.querySelectorAll('[data-use]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             applyCandidate(lookupResults[Number(btn.getAttribute('data-use'))]);
@@ -1139,7 +1118,7 @@
         });
       })
       .catch(function () {
-        box.innerHTML = '<p class="muted small">' + esc(I18N.t('lib.f.lookupFail')) + '</p>';
+        setHTML(box, html`<p class="muted small">${I18N.t('lib.f.lookupFail')}</p>`);
       });
   }
 
@@ -1163,7 +1142,7 @@
     fill('f-description', c.description);
     if (c.coverUrl && !$('f-coverurl').value) $('f-coverurl').value = c.coverUrl;
     renderCoverField();
-    $('lookup-results').innerHTML = '';
+    $('lookup-results').textContent = '';
     $('f-title').focus();
   }
 

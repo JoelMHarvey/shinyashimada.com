@@ -7,7 +7,7 @@
 
    Markup hooks:
      data-i18n="key"                    -> textContent
-     data-i18n-html="key"               -> innerHTML (trusted dictionary only)
+     data-i18n-html="key"               -> markup, through DOM.setHTML (trusted dictionary only)
      data-i18n-attr="placeholder:key"   -> attribute(s), comma separated
    ========================================================================== */
 
@@ -85,7 +85,8 @@
     });
 
     scope.querySelectorAll('[data-i18n-html]').forEach(function (el) {
-      el.innerHTML = t(el.getAttribute('data-i18n-html'));
+      // The dictionary is this site's own code, so its markup is trusted.
+      DOM.setHTML(el, DOM.raw(t(el.getAttribute('data-i18n-html'))));
     });
 
     scope.querySelectorAll('[data-i18n-attr]').forEach(function (el) {

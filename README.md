@@ -667,7 +667,7 @@ so nothing queued is ever lost. `tests/browser-sync.mjs` covers both setups.
 ## Tests
 
 ```bash
-npm test              # pure logic: care scheduling, Spanish autocomplete, RSS parsing, Trello sync, camera, book metadata + CORS, the self-hosting server, the heartbeat check-in
+npm test              # pure logic: the markup helper (dom.js), care scheduling, Spanish autocomplete, RSS parsing, Trello sync, camera, book metadata + CORS, the self-hosting server, the heartbeat check-in
 npm run serve &       # browser tests need the site served
 npm run test:browser  # page smoke, mobile overflow, sync behaviour, and the app flows
 ```
@@ -715,7 +715,7 @@ shinyashimada.com/
 ├── plants/ library/ tokyo/ croissants/ forza/ vamos/ research/
 ├── assets/
 │   ├── css/    site.css (design system) + one file per page
-│   └── js/     i18n · shell · store · care · charts · weather · es-autocomplete + page scripts
+│   └── js/     dom · i18n · shell · store · care · charts · weather · es-autocomplete + page scripts
 ├── data/       species.json · croissants.json · library-seed.json · magazines-seed.json · plants-seed.json · es-common.json
 ├── netlify/functions/   weather.mjs · news.mjs · store.mjs · books.mjs · …
 ├── netlify/lib/         db · records · books · cors · trello · balcony · blob-store · s3-blobs
@@ -725,6 +725,17 @@ shinyashimada.com/
 ├── schema.sql
 └── netlify.toml
 ```
+
+**Markup goes through `assets/js/dom.js`.** Every page loads it first. A page
+script builds markup with the `DOM.html` tagged template, which escapes every
+value put into it unless that value is itself `DOM.html` (so templates nest),
+and puts it on the page with `DOM.setHTML(el, …)`, the only place the site
+assigns `innerHTML`. `setHTML` refuses a plain string: it logs an error and
+shows the string as text. So text from a record, a feed or a form field cannot
+become markup by someone forgetting to escape it. `DOM.raw()` marks a string
+as markup already; it is used once, for the site's own dictionary strings
+(`data-i18n-html`). To empty an element, set `textContent = ''`. `/forza/` is a
+standalone page and still writes its own quiz data with `innerHTML`.
 
 `assets/js/care.js` (watering and pruning schedules) and the ranking half of
 `assets/js/es-autocomplete.js` are pure with no DOM dependency, which is why

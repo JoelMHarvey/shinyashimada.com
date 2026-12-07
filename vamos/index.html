@@ -504,6 +504,7 @@
   </div>
 </div>
 
+<script src="/assets/js/dom.js"></script>
 <script>
 // ================= CONFIG =================
 // The deck lives in Postgres, not in this file: /api/vocab?deck=1 does the
@@ -1345,7 +1346,7 @@ function addShell() {
   const pane = $("paneAdd");
   if (pane.dataset.built) return;
   pane.dataset.built = "1";
-  pane.innerHTML = "";
+  pane.textContent = "";
 
   const sub = document.createElement("div");
   sub.className = "subtabs";
@@ -1357,7 +1358,7 @@ function addShell() {
 
   const form = document.createElement("form");
   form.id = "addForm";
-  form.innerHTML = `
+  DOM.setHTML(form, DOM.html`
     <label class="field"><span>Unidad</span><select id="addTopic"></select></label>
     <label class="field"><span>Nueva unidad (opcional)</span>
       <input id="addNewTopic" placeholder="Las claves C2 — unidad 1">
@@ -1370,12 +1371,12 @@ function addShell() {
     <label class="field"><span>Foto (opcional)</span>
       <input id="addImage" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
     </label>
-    <button class="btn primary" type="submit">Guardar</button>`;
+    <button class="btn primary" type="submit">Guardar</button>`);
 
   const bulk = document.createElement("form");
   bulk.id = "bulkForm";
   bulk.hidden = true;
-  bulk.innerHTML = `
+  DOM.setHTML(bulk, DOM.html`
     <label class="field"><span>Unidad</span><select id="bulkTopic"></select></label>
     <label class="field"><span>Nueva unidad (opcional)</span>
       <input id="bulkNewTopic" placeholder="Las claves C2 — unidad 1"></label>
@@ -1384,7 +1385,7 @@ function addShell() {
       <span class="help">Separa la palabra de su definición con un tabulador, o con — = : entre espacios.</span>
     </label>
     <button class="btn secondary" type="button" id="bulkPreview">Ver antes de guardar</button>
-    <div id="bulkOut"></div>`;
+    <div id="bulkOut"></div>`);
 
   const msg = document.createElement("div");
   msg.id = "addMsg";
@@ -1581,12 +1582,7 @@ function setSpaceMode(mode) {
 function keyHints() {
   const wrap = document.createElement("div");
   wrap.className = "wkeys";
-  wrap.innerHTML =
-    "<kbd>Tab</kbd> acepta la sugerencia entera · " +
-    "<kbd>espacio</kbd> acepta una palabra · " +
-    "<kbd>→</kbd> palabra a palabra · " +
-    "<kbd>↓</kbd><kbd>↑</kbd> cambia de sugerencia · " +
-    "<kbd>Esc</kbd> la descarta";
+  DOM.setHTML(wrap, DOM.html`<kbd>Tab</kbd> acepta la sugerencia entera · <kbd>espacio</kbd> acepta una palabra · <kbd>→</kbd> palabra a palabra · <kbd>↓</kbd><kbd>↑</kbd> cambia de sugerencia · <kbd>Esc</kbd> la descarta`);
 
   const toggle = document.createElement("button");
   toggle.type = "button";
