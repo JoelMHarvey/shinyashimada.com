@@ -11,7 +11,8 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  var esc = Shell.esc;
+  var html = DOM.html;
+  var setHTML = DOM.setHTML;
   var forecast = null;
   var newsCache = {};
 
@@ -90,10 +91,10 @@
   function renderNow() {
     var host = $('now-panel');
     if (!forecast || !forecast.current) {
-      host.innerHTML =
-        '<div class="empty-state" style="grid-column:1/-1"><div class="empty-state__icon">🌐</div>' +
-        '<h3>' + esc(I18N.t('tk.wx.empty')) + '</h3>' +
-        '<p>' + esc(I18N.t('tk.wx.emptyBody')) + '</p></div>';
+      setHTML(host, html`<div class="empty-state" style="grid-column:1/-1"><div class="empty-state__icon">🌐</div>${[
+        html`<h3>${I18N.t('tk.wx.empty')}</h3>`,
+        html`<p>${I18N.t('tk.wx.emptyBody')}</p>`
+      ]}</div>`);
       return;
     }
 
@@ -105,21 +106,17 @@
       ['tk.now.rain',     (c.precipitation || 0) + ' mm']
     ];
 
-    host.innerHTML =
-      '<div class="now-main">' +
-        '<span class="now-icon">' + Weather.icon(c.weather_code, c.is_day) + '</span>' +
-        '<span><span class="now-temp">' + Math.round(c.temperature_2m) + '°</span>' +
-        '<br><span class="now-desc">' + esc(Weather.describe(c.weather_code)) + '</span></span>' +
-      '</div>' +
-      '<div class="now-facts">' + facts.map(function (f) {
-        return '<div class="now-fact"><p class="now-fact__label">' + esc(I18N.t(f[0])) + '</p>' +
-               '<p class="now-fact__value">' + esc(f[1]) + '</p></div>';
-      }).join('') + '</div>';
+    setHTML(host, html`<div class="now-main">${[
+        html`<span class="now-icon">${Weather.icon(c.weather_code, c.is_day)}</span>`,
+        html`<span><span class="now-temp">${Math.round(c.temperature_2m)}°</span><br><span class="now-desc">${Weather.describe(c.weather_code)}</span></span>`
+      ]}</div><div class="now-facts">${facts.map(function (f) {
+        return html`<div class="now-fact"><p class="now-fact__label">${I18N.t(f[0])}</p><p class="now-fact__value">${f[1]}</p></div>`;
+      })}</div>`);
   }
 
   function renderAdvisories() {
     var host = $('advisories');
-    host.innerHTML = '';
+    host.textContent = '';
     if (!forecast || !forecast.advisories) return;
     var icons = { frost: '❄️', cold: '🌡️', heat: '🔥', wind: '💨', heavyRain: '🌧️', uv: '☀️', dry: '🏜️', fine: '🌤️' };
 
@@ -127,10 +124,8 @@
       var tone = a.severity === 'high' ? 'notice--danger' : a.severity === 'none' ? 'notice--green' : '';
       var div = document.createElement('div');
       div.className = 'notice ' + tone;
-      div.innerHTML =
-        '<span class="notice__icon">' + (icons[a.key] || '•') + '</span>' +
-        '<div><strong>' + esc(I18N.t('adv.' + a.key + '.title')) + '</strong><br>' +
-        esc(I18N.t('adv.' + a.key + '.body', { v: a.value })) + '</div>';
+      setHTML(div, html`<span class="notice__icon">${icons[a.key] || '•'}</span>${
+        html`<div><strong>${I18N.t('adv.' + a.key + '.title')}</strong><br>${I18N.t('adv.' + a.key + '.body', { v: a.value })}</div>`}`);
       host.appendChild(div);
     });
   }
@@ -139,7 +134,7 @@
 
   function renderHourly() {
     var host = $('hourly-chart');
-    if (!forecast || !forecast.hourly || !forecast.hourly.time) { host.innerHTML = ''; return; }
+    if (!forecast || !forecast.hourly || !forecast.hourly.time) { host.textContent = ''; return; }
 
     var h = forecast.hourly;
     var points = h.time.slice(0, 24).map(function (iso, i) {
@@ -169,7 +164,7 @@
 
   function renderWeek() {
     var host = $('week');
-    if (!forecast || !forecast.daily || !forecast.daily.time) { host.innerHTML = ''; return; }
+    if (!forecast || !forecast.daily || !forecast.daily.time) { host.textContent = ''; return; }
     var d = forecast.daily;
 
     var lows = d.temperature_2m_min, highs = d.temperature_2m_max;
@@ -177,7 +172,7 @@
     var ceil = Math.max.apply(null, highs);
     var span = (ceil - floor) || 1;
 
-    host.innerHTML = d.time.map(function (iso, i) {
+    setHTML(host, html`${d.time.map(function (iso, i) {
       var date = new Date(iso);
       var name = i === 0
         ? I18N.t('common.today')
@@ -186,16 +181,14 @@
       var width = Math.max(4, ((highs[i] - lows[i]) / span) * 100);
       var rain = d.precipitation_probability_max ? d.precipitation_probability_max[i] : null;
 
-      return '<div class="day-row">' +
-        '<span class="day-row__name">' + esc(name) + '</span>' +
-        '<span class="day-row__icon" title="' + esc(Weather.describe(d.weather_code[i])) + '">' +
-          Weather.icon(d.weather_code[i], 1) + '</span>' +
-        '<span><span class="range"><span class="range__span" style="left:' + left + '%;width:' + width + '%"></span></span>' +
-          '<span class="range__labels"><span>' + Math.round(lows[i]) + '°</span>' +
-          '<span>' + Math.round(highs[i]) + '°</span></span></span>' +
-        '<span class="day-row__rain">' + (rain === null ? '' : rain + '%') + '</span>' +
-      '</div>';
-    }).join('');
+      return html`<div class="day-row">${[
+        html`<span class="day-row__name">${name}</span>`,
+        html`<span class="day-row__icon" title="${Weather.describe(d.weather_code[i])}">${Weather.icon(d.weather_code[i], 1)}</span>`,
+        html`<span><span class="range"><span class="range__span" style="left:${left}%;width:${width}%"></span></span>${
+          html`<span class="range__labels"><span>${Math.round(lows[i])}°</span><span>${Math.round(highs[i])}°</span></span>`}</span>`,
+        html`<span class="day-row__rain">${rain === null ? '' : rain + '%'}</span>`
+      ]}</div>`;
+    })}`);
   }
 
   /* --------------------------------------------------------------- news -- */
@@ -206,10 +199,10 @@
 
     if (!data || !data.ok || !data.items || !data.items.length) {
       meta.textContent = '';
-      host.innerHTML =
-        '<div class="empty-state"><div class="empty-state__icon">📰</div>' +
-        '<h3>' + esc(I18N.t('tk.news.empty')) + '</h3>' +
-        '<p>' + esc(I18N.t('tk.news.emptyBody')) + '</p></div>';
+      setHTML(host, html`<div class="empty-state"><div class="empty-state__icon">📰</div>${[
+        html`<h3>${I18N.t('tk.news.empty')}</h3>`,
+        html`<p>${I18N.t('tk.news.emptyBody')}</p>`
+      ]}</div>`);
       return;
     }
 
@@ -219,28 +212,28 @@
       }) : '');
 
     var fallbackNote = data.fallbackFrom
-      ? '<div class="notice notice--sky mb-2"><span class="notice__icon">ℹ️</span><div>' +
-        esc(I18N.t('tk.news.fallback')) + '</div></div>'
+      ? html`<div class="notice notice--sky mb-2"><span class="notice__icon">ℹ️</span><div>${I18N.t('tk.news.fallback')}</div></div>`
       : '';
 
-    host.innerHTML = fallbackNote + '<ul class="news-list">' + data.items.map(function (item) {
-      // Every field here is publisher-controlled text: escape, never inject.
-      return '<li><a class="news-item" href="' + esc(item.link) + '" target="_blank" rel="noopener noreferrer">' +
-        '<span class="news-item__title">' + esc(item.title) + '</span>' +
-        (item.summary ? '<span class="news-item__summary">' + esc(item.summary) + '</span>' : '') +
-        '<span class="news-item__meta"><span>' + esc(item.source) + '</span>' +
-        (item.publishedAt ? '<span>' + esc(I18N.formatDate(item.publishedAt, {
-          month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-        })) + '</span>' : '') +
-        '</span></a></li>';
-    }).join('') + '</ul>';
+    setHTML(host, html`${fallbackNote}<ul class="news-list">${data.items.map(function (item) {
+      // Every field here is publisher-controlled text: html`` escapes it.
+      // The feed function only passes http(s) links, so href is never javascript:.
+      var when = item.publishedAt ? html`<span>${I18N.formatDate(item.publishedAt, {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+      })}</span>` : '';
+      return html`<li><a class="news-item" href="${item.link}" target="_blank" rel="noopener noreferrer">${[
+        html`<span class="news-item__title">${item.title}</span>`,
+        item.summary ? html`<span class="news-item__summary">${item.summary}</span>` : '',
+        html`<span class="news-item__meta"><span>${item.source}</span>${when}</span>`
+      ]}</a></li>`;
+    })}</ul>`);
   }
 
   function loadNews(force) {
     var lang = I18N.lang;
     if (!force && newsCache[lang]) { renderNews(newsCache[lang]); return; }
 
-    $('news').innerHTML = '<div class="card card--pad center"><span class="spinner"></span></div>';
+    setHTML($('news'), html`<div class="card card--pad center"><span class="spinner"></span></div>`);
     fetch('/api/news?lang=' + encodeURIComponent(lang))
       .then(function (r) { return r.json().catch(function () { return null; }); })
       .then(function (data) {

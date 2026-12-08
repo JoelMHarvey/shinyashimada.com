@@ -1,12 +1,14 @@
 /* ==========================================================================
    shell.js — header, footer, theme, toasts, modals and small shared helpers.
-   Every page loads i18n.js then shell.js, then its own page script.
+   Every page loads dom.js, i18n.js then shell.js, then its own page script.
    ========================================================================== */
 
 (function (global) {
   'use strict';
 
   var THEME_KEY = 'ss.theme';
+  var html = DOM.html;
+  var setHTML = DOM.setHTML;
 
   var NAV = [
     { key: 'nav.home',       href: '/',            id: 'home' },
@@ -19,12 +21,11 @@
     { key: 'nav.research',   href: '/research/',   id: 'research' }
   ];
 
-  var LEAF_MARK =
-    '<svg class="brand__mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
-      '<path d="M12 21c0-6 2-10 7-13-1 7-3 10-7 13Z" fill="currentColor" opacity=".85"/>' +
-      '<path d="M12 21C9 16 5 14 3 9c6 0 9 3 9 9v3Z" fill="currentColor" opacity=".55"/>' +
-      '<path d="M12 21v-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>' +
-    '</svg>';
+  var LEAF_MARK = html`<svg class="brand__mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">${[
+      html`<path d="M12 21c0-6 2-10 7-13-1 7-3 10-7 13Z" fill="currentColor" opacity=".85"/>`,
+      html`<path d="M12 21C9 16 5 14 3 9c6 0 9 3 9 9v3Z" fill="currentColor" opacity=".55"/>`,
+      html`<path d="M12 21v-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`
+    ]}</svg>`;
 
   /* ------------------------------------------------------------- theme -- */
 
@@ -67,27 +68,24 @@
     if (!host) return;
 
     var items = NAV.map(function (item) {
-      var active = item.id === activeId ? ' aria-current="page"' : '';
-      return '<li><a href="' + item.href + '"' + active + ' data-i18n="' + item.key + '"></a></li>';
-    }).join('');
+      var active = item.id === activeId ? html` aria-current="page"` : '';
+      return html`<li><a href="${item.href}"${active} data-i18n="${item.key}"></a></li>`;
+    });
 
     var langButtons = I18N.langs.map(function (code) {
-      return '<button type="button" data-lang="' + code + '" aria-pressed="' +
-             (I18N.lang === code) + '">' + I18N.label[code] + '</button>';
-    }).join('');
+      return html`<button type="button" data-lang="${code}" aria-pressed="${I18N.lang === code}">${I18N.label[code]}</button>`;
+    });
 
     host.className = 'site-header';
-    host.innerHTML =
-      '<div class="wrap-wide site-header__inner">' +
-        '<a class="brand" href="/">' + LEAF_MARK + '<span data-i18n="brand.name"></span></a>' +
-        '<nav class="site-nav" id="site-nav" aria-label="Main"><ul>' + items + '</ul></nav>' +
-        '<div class="header-tools">' +
-          '<div class="lang-switch" role="group" aria-label="' + esc(I18N.t('lang.label')) + '">' + langButtons + '</div>' +
-          '<button type="button" class="icon-button" id="theme-toggle" data-i18n-attr="title:theme.toggle,aria-label:theme.toggle"></button>' +
-          '<button type="button" class="icon-button nav-toggle" id="nav-toggle" aria-expanded="false" ' +
-                  'data-i18n-attr="aria-label:nav.menu">☰</button>' +
-        '</div>' +
-      '</div>';
+    setHTML(host, html`<div class="wrap-wide site-header__inner">${[
+        html`<a class="brand" href="/">${LEAF_MARK}<span data-i18n="brand.name"></span></a>`,
+        html`<nav class="site-nav" id="site-nav" aria-label="Main"><ul>${items}</ul></nav>`,
+        html`<div class="header-tools">${[
+          html`<div class="lang-switch" role="group" aria-label="${I18N.t('lang.label')}">${langButtons}</div>`,
+          html`<button type="button" class="icon-button" id="theme-toggle" data-i18n-attr="title:theme.toggle,aria-label:theme.toggle"></button>`,
+          html`<button type="button" class="icon-button nav-toggle" id="nav-toggle" aria-expanded="false" data-i18n-attr="aria-label:nav.menu">☰</button>`
+        ]}</div>`
+      ]}</div>`);
 
     host.querySelectorAll('[data-lang]').forEach(function (btn) {
       btn.addEventListener('click', function () { I18N.set(btn.getAttribute('data-lang')); });
@@ -119,11 +117,10 @@
     if (!host) return;
     var year = new Date().getFullYear();
     host.className = 'site-footer';
-    host.innerHTML =
-      '<div class="wrap-wide site-footer__inner">' +
-        '<span>&copy; ' + year + ' <span data-i18n="brand.name"></span></span>' +
-        '<span data-i18n="footer.made"></span>' +
-      '</div>';
+    setHTML(host, html`<div class="wrap-wide site-footer__inner">${[
+        html`<span>&copy; ${year} <span data-i18n="brand.name"></span></span>`,
+        html`<span data-i18n="footer.made"></span>`
+      ]}</div>`);
   }
 
   /* ------------------------------------------------------------ toasts -- */
@@ -150,11 +147,8 @@
 
   /* ------------------------------------------------------------ helpers -- */
 
-  function esc(str) {
-    return String(str === null || str === undefined ? '' : str)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
+  /* The escaper lives in dom.js; Shell.esc stays as a name for it. */
+  var esc = DOM.esc;
 
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
@@ -163,7 +157,7 @@
         if (!Object.prototype.hasOwnProperty.call(attrs, k)) continue;
         if (k === 'class') node.className = attrs[k];
         else if (k === 'text') node.textContent = attrs[k];
-        else if (k === 'html') node.innerHTML = attrs[k];
+        else if (k === 'html') setHTML(node, attrs[k]);   // DOM.html`…` only
         else if (k.slice(0, 2) === 'on' && typeof attrs[k] === 'function') {
           node.addEventListener(k.slice(2).toLowerCase(), attrs[k]);
         } else if (attrs[k] !== null && attrs[k] !== undefined && attrs[k] !== false) {

@@ -19,7 +19,8 @@
   var editingId = null;
 
   var $ = function (id) { return document.getElementById(id); };
-  var esc = Shell.esc;
+  var html = DOM.html;
+  var setHTML = DOM.setHTML;
 
   /* ====================================================================== */
   /*  Strings                                                               */
@@ -284,7 +285,7 @@
 
   function renderAdvisories() {
     var host = $('advisories');
-    host.innerHTML = '';
+    host.textContent = '';
     if (!forecast || !forecast.advisories) return;
 
     forecast.advisories.slice(0, 3).forEach(function (a) {
@@ -293,10 +294,8 @@
       var icons = { frost: '❄️', cold: '🌡️', heat: '🔥', wind: '💨', heavyRain: '🌧️', uv: '☀️', dry: '🏜️', fine: '🌤️' };
       var div = document.createElement('div');
       div.className = 'notice ' + tone;
-      div.innerHTML =
-        '<span class="notice__icon">' + (icons[a.key] || '•') + '</span>' +
-        '<div><strong>' + esc(I18N.t('adv.' + a.key + '.title')) + '</strong><br>' +
-        esc(I18N.t('adv.' + a.key + '.body', { v: a.value })) + '</div>';
+      setHTML(div, html`<span class="notice__icon">${icons[a.key] || '•'}</span>${
+        html`<div><strong>${I18N.t('adv.' + a.key + '.title')}</strong><br>${I18N.t('adv.' + a.key + '.body', { v: a.value })}</div>`}`);
       host.appendChild(div);
     });
   }
@@ -319,10 +318,11 @@
       { label: 'pl.stat.week',    value: week }
     ];
 
-    $('stats').innerHTML = cells.map(function (c) {
-      return '<div class="stat"><p class="stat__label">' + esc(I18N.t(c.label)) + '</p>' +
-        '<p class="stat__value"' + (c.danger ? ' style="color:var(--danger)"' : '') + '>' + c.value + '</p></div>';
-    }).join('');
+    var danger = html` style="color:var(--danger)"`;
+    setHTML($('stats'), html`${cells.map(function (c) {
+      return html`<div class="stat"><p class="stat__label">${I18N.t(c.label)}</p>${
+        html`<p class="stat__value"${c.danger ? danger : ''}>${c.value}</p>`}</div>`;
+    })}`);
   }
 
   function renderAttention(plants) {
@@ -339,26 +339,27 @@
     rows.sort(function (a, b) { return a.task.days - b.task.days; });
 
     if (!rows.length) {
-      host.innerHTML =
-        '<div class="empty-state"><div class="empty-state__icon">🌤️</div>' +
-        '<h3>' + esc(I18N.t('pl.attention.none')) + '</h3>' +
-        '<p>' + esc(I18N.t('pl.attention.noneBody')) + '</p></div>';
+      setHTML(host, html`<div class="empty-state"><div class="empty-state__icon">🌤️</div>${[
+        html`<h3>${I18N.t('pl.attention.none')}</h3>`,
+        html`<p>${I18N.t('pl.attention.noneBody')}</p>`
+      ]}</div>`);
       return;
     }
 
-    host.innerHTML = '';
+    host.textContent = '';
     rows.forEach(function (row) {
       var div = document.createElement('div');
       div.className = 'task-row';
       div.setAttribute('data-state', row.task.state);
-      div.innerHTML =
-        '<span class="task-row__emoji">' + emojiOf(row.plant) + '</span>' +
-        '<span class="task-row__body">' +
-          '<span class="task-row__name">' + esc(displayName(row.plant)) + '</span><br>' +
-          '<span class="task-row__what">' + esc(I18N.t('pl.care.' + row.task.type)) +
-            (row.plant.location ? ' · ' + esc(row.plant.location) : '') + '</span>' +
-        '</span>' +
-        '<span class="task-row__when" data-state="' + row.task.state + '">' + esc(whenLabel(row.task)) + '</span>';
+      setHTML(div, html`${[
+        html`<span class="task-row__emoji">${emojiOf(row.plant)}</span>`,
+        html`<span class="task-row__body">${[
+          html`<span class="task-row__name">${displayName(row.plant)}</span><br>`,
+          html`<span class="task-row__what">${I18N.t('pl.care.' + row.task.type)}${
+            row.plant.location ? ' · ' + row.plant.location : ''}</span>`
+        ]}</span>`,
+        html`<span class="task-row__when" data-state="${row.task.state}">${whenLabel(row.task)}</span>`
+      ]}`);
 
       var btn = document.createElement('button');
       btn.className = 'btn btn--sm';
@@ -383,7 +384,7 @@
     if (cats.indexOf(filterCategory) === -1) filterCategory = 'all';
 
     var host = $('filter-category');
-    host.innerHTML = '';
+    host.textContent = '';
     cats.forEach(function (c) {
       var btn = document.createElement('button');
       btn.type = 'button';
@@ -401,22 +402,19 @@
   function renderGrid(plants) {
     var host = $('plant-grid');
     var emptyHost = $('grid-empty');
-    host.innerHTML = '';
-    emptyHost.innerHTML = '';
+    host.textContent = '';
+    emptyHost.textContent = '';
 
     var shown = filterCategory === 'all'
       ? plants
       : plants.filter(function (p) { return categoryOf(p) === filterCategory; });
 
     if (!shown.length) {
-      emptyHost.innerHTML =
-        '<div class="empty-state"><div class="empty-state__icon">🪴</div>' +
-        '<h3>' + esc(I18N.t('pl.empty.title')) + '</h3>' +
-        '<p>' + esc(I18N.t('pl.empty.body')) + '</p>' +
-        (plants.length ? '' :
-          '<button type="button" class="btn" id="seed-go">' +
-          esc(I18N.t('pl.seed.add')) + '</button>') +
-        '</div>';
+      setHTML(emptyHost, html`<div class="empty-state"><div class="empty-state__icon">🪴</div>${[
+        html`<h3>${I18N.t('pl.empty.title')}</h3>`,
+        html`<p>${I18N.t('pl.empty.body')}</p>`,
+        plants.length ? '' : html`<button type="button" class="btn" id="seed-go">${I18N.t('pl.seed.add')}</button>`
+      ]}</div>`);
       var seedBtn = $('seed-go');
       if (seedBtn) seedBtn.addEventListener('click', function () { importSeed(this); });
       return;
@@ -440,22 +438,22 @@
         .filter(function (t) { return t.state !== 'resting'; })
         .slice(0, 3)
         .map(function (t) {
-          return '<div><span>' + esc(I18N.t('pl.care.' + t.type)) + '</span>' +
-                 '<span' + (t.days !== null && t.days <= 0 ? ' style="color:var(--terracotta);font-weight:600"' : '') + '>' +
-                 esc(whenLabel(t)) + '</span></div>';
-        }).join('');
+          var due = t.days !== null && t.days <= 0 ? html` style="color:var(--terracotta);font-weight:600"` : '';
+          return html`<div><span>${I18N.t('pl.care.' + t.type)}</span><span${due}>${whenLabel(t)}</span></div>`;
+        });
 
-      btn.innerHTML =
-        (u ? '<span class="plant-card__flag" data-state="' + u.state + '"></span>' : '') +
-        '<span class="plant-card__top">' +
-          (p.photo
-            ? '<img class="plant-card__photo" src="' + esc(p.photo) + '" alt="" loading="lazy">'
-            : '<span class="plant-card__emoji">' + emojiOf(p) + '</span>') +
-          '<span><span class="plant-card__name">' + esc(displayName(p)) + '</span><br>' +
-          '<span class="plant-card__species">' + esc(speciesLabel(p)) + '</span></span>' +
-        '</span>' +
-        (p.location ? '<span class="plant-card__meta"><span class="chip">' + esc(p.location) + '</span></span>' : '') +
-        '<span class="plant-card__next">' + nextLines + '</span>';
+      setHTML(btn, html`${[
+        u ? html`<span class="plant-card__flag" data-state="${u.state}"></span>` : '',
+        html`<span class="plant-card__top">${[
+          p.photo
+            ? html`<img class="plant-card__photo" src="${p.photo}" alt="" loading="lazy">`
+            : html`<span class="plant-card__emoji">${emojiOf(p)}</span>`,
+          html`<span><span class="plant-card__name">${displayName(p)}</span><br>${
+            html`<span class="plant-card__species">${speciesLabel(p)}</span>`}</span>`
+        ]}</span>`,
+        p.location ? html`<span class="plant-card__meta"><span class="chip">${p.location}</span></span>` : '',
+        html`<span class="plant-card__next">${nextLines}</span>`
+      ]}`);
 
       btn.addEventListener('click', function () { openDetail(p.id); });
       host.appendChild(btn);
@@ -479,9 +477,9 @@
     plants.forEach(function (p) {
       if (p.location && seen.indexOf(p.location) === -1) seen.push(p.location);
     });
-    $('location-list').innerHTML = seen.map(function (l) {
-      return '<option value="' + esc(l) + '">';
-    }).join('');
+    setHTML($('location-list'), html`${seen.map(function (l) {
+      return html`<option value="${l}">`;
+    })}`);
   }
 
   /* ====================================================================== */
@@ -518,38 +516,40 @@
       var lastRaw = p.care && p.care[CARE_FIELD[t.type]];
       var last = lastRaw ? I18N.t('pl.when.last', { d: I18N.formatDate(lastRaw) }) : I18N.t('pl.when.never');
       var next = t.state === 'resting' ? I18N.t('pl.when.resting') : whenLabel(t);
-      return '<div class="care-line">' +
-        '<span class="care-line__label">' + esc(I18N.t('pl.care.' + t.type)) + '</span>' +
-        '<span class="care-line__info">' + esc(next) + ' · ' + esc(last) + '</span>' +
-        '<button type="button" class="btn btn--sm btn--ghost" data-log="' + t.type + '">' +
-          esc(I18N.t('pl.mark')) + '</button>' +
-        '</div>';
-    }).join('');
+      return html`<div class="care-line">${[
+        html`<span class="care-line__label">${I18N.t('pl.care.' + t.type)}</span>`,
+        html`<span class="care-line__info">${next} · ${last}</span>`,
+        html`<button type="button" class="btn btn--sm btn--ghost" data-log="${t.type}">${I18N.t('pl.mark')}</button>`
+      ]}</div>`;
+    });
 
     var history = (p.log || []).slice(0, 40).map(function (e) {
-      return '<li><time>' + esc(I18N.formatDate(e.at, { day: 'numeric', month: 'short' })) + '</time>' +
-        '<span>' + esc(I18N.t('pl.did.' + e.type)) + '</span>' +
-        (e.note ? '<span class="log-note">' + esc(e.note) + '</span>' : '') + '</li>';
-    }).join('');
+      return html`<li>${[
+        html`<time>${I18N.formatDate(e.at, { day: 'numeric', month: 'short' })}</time>`,
+        html`<span>${I18N.t('pl.did.' + e.type)}</span>`,
+        e.note ? html`<span class="log-note">${e.note}</span>` : ''
+      ]}</li>`;
+    });
 
-    body.innerHTML =
-      (p.photo ? '<img class="detail__photo" src="' + esc(p.photo) + '" alt="">' : '') +
-      '<div class="detail__head">' +
-        '<span class="detail__emoji">' + emojiOf(p) + '</span>' +
-        '<span class="detail__title"><h2 style="font-size:1.35rem">' + esc(displayName(p)) + '</h2>' +
-        '<span class="muted small">' + esc(speciesLabel(p)) + '</span></span>' +
-      '</div>' +
-      (facts.length
-        ? '<div class="flex gap-1 wrap-flex mb-2">' + facts.map(function (f) {
-            return '<span class="chip">' + esc(f[0]) + ': ' + esc(f[1]) + '</span>';
-          }).join('') + '</div>'
-        : '') +
-      '<div class="detail__care">' + careLines + '</div>' +
-      (sp && sp.tip ? '<div class="tip-box">' + esc(I18N.pick(sp.tip)) + '</div>' : '') +
-      (p.notes ? '<p class="small mt-2" style="white-space:pre-wrap">' + esc(p.notes) + '</p>' : '') +
-      '<h3 class="mt-2" style="font-size:1rem">' + esc(I18N.t('pl.detail.history')) + '</h3>' +
-      (history ? '<ul class="log-list">' + history + '</ul>'
-               : '<p class="small muted">' + esc(I18N.t('pl.detail.noHistory')) + '</p>');
+    setHTML(body, html`${[
+      p.photo ? html`<img class="detail__photo" src="${p.photo}" alt="">` : '',
+      html`<div class="detail__head">${[
+        html`<span class="detail__emoji">${emojiOf(p)}</span>`,
+        html`<span class="detail__title"><h2 style="font-size:1.35rem">${displayName(p)}</h2>${
+          html`<span class="muted small">${speciesLabel(p)}</span>`}</span>`
+      ]}</div>`,
+      facts.length
+        ? html`<div class="flex gap-1 wrap-flex mb-2">${facts.map(function (f) {
+            return html`<span class="chip">${f[0]}: ${f[1]}</span>`;
+          })}</div>`
+        : '',
+      html`<div class="detail__care">${careLines}</div>`,
+      sp && sp.tip ? html`<div class="tip-box">${I18N.pick(sp.tip)}</div>` : '',
+      p.notes ? html`<p class="small mt-2" style="white-space:pre-wrap">${p.notes}</p>` : '',
+      html`<h3 class="mt-2" style="font-size:1rem">${I18N.t('pl.detail.history')}</h3>`,
+      history.length ? html`<ul class="log-list">${history}</ul>`
+                     : html`<p class="small muted">${I18N.t('pl.detail.noHistory')}</p>`
+    ]}`);
 
     body.querySelectorAll('[data-log]').forEach(function (btn) {
       btn.addEventListener('click', function () { logCare(p, btn.getAttribute('data-log')); });
@@ -569,18 +569,15 @@
       (groups[s.category] = groups[s.category] || []).push(s);
     });
 
-    var html = '<option value="">' + esc(I18N.t('pl.f.other')) + '</option>';
-    Object.keys(groups).sort().forEach(function (cat) {
-      html += '<optgroup label="' + esc(I18N.t('pl.cat.' + cat)) + '">';
-      groups[cat]
+    setHTML(sel, html`<option value="">${I18N.t('pl.f.other')}</option>${Object.keys(groups).sort().map(function (cat) {
+      var options = groups[cat]
         .slice()
         .sort(function (a, b) { return I18N.pick(a.name).localeCompare(I18N.pick(b.name), I18N.locale()); })
-        .forEach(function (s) {
-          html += '<option value="' + esc(s.id) + '">' + s.emoji + ' ' + esc(I18N.pick(s.name)) + '</option>';
+        .map(function (s) {
+          return html`<option value="${s.id}">${s.emoji} ${I18N.pick(s.name)}</option>`;
         });
-      html += '</optgroup>';
-    });
-    sel.innerHTML = html;
+      return html`<optgroup label="${I18N.t('pl.cat.' + cat)}">${options}</optgroup>`;
+    })}`);
   }
 
   /* ---------------------------------------------------------- photos --- */

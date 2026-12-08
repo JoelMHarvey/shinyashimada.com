@@ -14,11 +14,8 @@
   'use strict';
 
   var NS = 'http://www.w3.org/2000/svg';
-  var esc = function (s) {
-    return String(s === null || s === undefined ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  };
+  var html = DOM.html;
+  var setHTML = DOM.setHTML;
 
   function svgEl(name, attrs) {
     var el = document.createElementNS(NS, name);
@@ -45,7 +42,7 @@
 
   /** Shell shared by both forms: heading, chart slot, table twin, toggle. */
   function frame(container, opts) {
-    container.innerHTML = '';
+    container.textContent = '';
     container.classList.add('viz');
 
     var head = document.createElement('div');
@@ -98,22 +95,19 @@
   }
 
   function renderTable(host, headers, rows) {
-    host.innerHTML =
-      '<table><thead><tr>' +
-      headers.map(function (h, i) {
-        return '<th' + (i ? ' class="num"' : '') + '>' + esc(h) + '</th>';
-      }).join('') +
-      '</tr></thead><tbody>' +
-      rows.map(function (r) {
-        return '<tr>' + r.map(function (c, i) {
-          return '<td' + (i ? ' class="num"' : '') + '>' + esc(c) + '</td>';
-        }).join('') + '</tr>';
-      }).join('') +
-      '</tbody></table>';
+    var num = html` class="num"`;
+    setHTML(host, html`<table><thead><tr>${headers.map(function (h, i) {
+        return html`<th${i ? num : ''}>${h}</th>`;
+      })}</tr></thead><tbody>${rows.map(function (r) {
+        return html`<tr>${r.map(function (c, i) {
+          return html`<td${i ? num : ''}>${c}</td>`;
+        })}</tr>`;
+      })}</tbody></table>`);
   }
 
-  function showTip(tip, plot, x, y, html) {
-    tip.innerHTML = html;
+  /** `content` is DOM.html`…`: the tooltip is markup, built escaped. */
+  function showTip(tip, plot, x, y, content) {
+    setHTML(tip, content);
     tip.setAttribute('data-show', 'true');
     var w = tip.offsetWidth, h = tip.offsetHeight;
     var left = Math.max(2, Math.min(plot.clientWidth - w - 2, x - w / 2));
@@ -225,7 +219,7 @@
         marker.setAttribute('opacity', 1);
         showTip(parts.tip, parts.plot,
           (xAt(i) / scale), (yAt(p.value) / scale),
-          '<b>' + esc(fmt(p.value)) + '</b><br>' + esc(p.tooltipX || p.x));
+          html`<b>${fmt(p.value)}</b><br>${p.tooltipX || p.x}`);
       }
 
       hit.addEventListener('pointermove', function (e) { moveTo(e.clientX); });
@@ -262,9 +256,9 @@
 
     if (series && series.length > 1) {
       parts.legend.hidden = false;
-      parts.legend.innerHTML = series.map(function (s, i) {
-        return '<span><i style="background:var(--series-' + (i + 1) + ')"></i>' + esc(s.name) + '</span>';
-      }).join('');
+      setHTML(parts.legend, html`${series.map(function (s, i) {
+        return html`<span><i style="background:var(--series-${i + 1})"></i>${s.name}</span>`;
+      })}`);
     }
 
     function draw() {
@@ -339,9 +333,8 @@
             var scale = width / box.width;
             showTip(parts.tip, parts.plot,
               (e.clientX - box.left), ((y + barH) / scale),
-              '<b>' + esc(row.label) + '</b><br>' +
-              (series ? esc(item.name) + ': ' : '') + esc(fmt(v)) +
-              (row.sublabel ? '<br>' + esc(row.sublabel) : ''));
+              html`<b>${row.label}</b><br>${series ? html`${item.name}: ` : ''}${fmt(v)}${
+                row.sublabel ? html`<br>${row.sublabel}` : ''}`);
           });
           hit.addEventListener('pointerleave', function () { hideTip(parts.tip); });
           svg.appendChild(hit);
