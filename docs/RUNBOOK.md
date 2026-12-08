@@ -12,10 +12,10 @@ Some facts can only be read on the server. Those still unchecked are marked
 container, the compose file, the image tag and the settings file were read
 there by Joel during the deploy of 23 November 2026.
 
-**Last deploy:** 23 November 2026, `main` at `aa498d1`, by Joel. Seen from
+**Last deploy:** 8 December 2026, `main` at `84f000c`, by Joel. Seen from
 outside afterwards: every section 200, `/api/health/live` 200,
-`/api/store?health=1` reporting `"database": true`, and `/api/trello` 401
-without a key.
+`/api/health` reporting `"db":"up"`, `/api/store?health=1` reporting
+`"database": true`, and `/api/trello` 401 without a key.
 
 ## Where things are
 

@@ -348,12 +348,13 @@ hand, on purpose (decided 21 November 2026). After a merge:
 8. **Write it down.** Change "Last deploy" below, and the same lines in
    `docs/RUNBOOK.md`.
 
-**Last deploy:** 23 November 2026, `main` at `aa498d1`, by Joel. Seen from
+**Last deploy:** 8 December 2026, `main` at `84f000c`, by Joel. Seen from
 outside afterwards: every section 200, `/api/health/live` 200,
-`/api/store?health=1` reporting `"database": true`, and `/api/trello` 401
-without a key. The image from before it, `shinyashimada-app:fdc6393d8303`,
+`/api/health` reporting `"db":"up"`, `/api/store?health=1` reporting
+`"database": true`, and `/api/trello` 401 without a key. The image that ran before it
 and `/srv/shinyashimada/docker-compose.yml.bak` (the compose file that names
-it) were left on the server that day as the way back.
+it) were left on the server as the way back; `grep -n 'image:'
+docker-compose.yml.bak` there shows its tag.
 
 A change to a setting needs no build: edit `/etc/shinyashimada/app.env`,
 make the container again so it reads the file
