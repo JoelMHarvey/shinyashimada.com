@@ -83,6 +83,9 @@ html[data-theme="dark"] .card-library { --accent: #9db3d0; }
 .card-forza      { --accent: #b5404e;           --accent-wash: color-mix(in srgb, #b5404e 12%, transparent); }
 html[data-theme="dark"] .card-forza { --accent: #e8737f; }
 
+.card-yoga       { --accent: #285747;           --accent-wash: color-mix(in srgb, #285747 12%, transparent); }
+html[data-theme="dark"] .card-yoga { --accent: #7fb8a2; }
+
 .card-vamos      { --accent: #c8102e;           --accent-wash: color-mix(in srgb, #c8102e 12%, transparent); }
 html[data-theme="dark"] .card-vamos { --accent: #ee4256; }
 
