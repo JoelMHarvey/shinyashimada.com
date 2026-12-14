@@ -21,6 +21,7 @@ Six sections:
 | **Croissant Hunt** (`/croissants/`) | A six-criterion tasting log for Tokyo pain au chocolat that produces a leaderboard. Nothing is pre-rated. |
 | **Forza Italiano!** (`/forza/`) | A1 and A2 Italian grammar drills against the clock — articles, past tenses, futuro, condizionale. Self-contained in one page. |
 | **¡Vamos, Español!** (`/vamos/`) | Shin's own DELE C1/C2 notebooks, 3,463 cards across 16 units: multiple choice against the clock, typed answers, and a writing pad that completes his Spanish as he types. |
+| **Road to Hanumanasana** (`/yoga/`) | Shin's front-splits practice: four sessions of pictured poses, five stages with tests, and a day-by-day tracker whose ticks stay in the browser. Self-contained in one page, in English. |
 | **Research Library** (`/research/`) | A blank instance of the Research Hub shell from joelmharvey.com — every screen, no content. |
 
 Everything is in **English, 日本語 and Español**, switchable from the header.
