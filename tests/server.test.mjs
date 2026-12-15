@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 import { createApp, clientIp, databaseUp } from '../server/server.mjs';
 import { nextRun, parseCron, schedule } from '../server/cron.mjs';
-import { loadRoutingConfig, matchPattern, parseToml } from '../server/netlify-config.mjs';
+import { headersFor, loadRoutingConfig, matchPattern, parseToml } from '../server/netlify-config.mjs';
 import { createS3Blobs, signRequest } from '../netlify/lib/s3-blobs.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -298,14 +298,20 @@ describe('the real functions', () => {
 /* -------------------------------------------------------- netlify.toml -- */
 
 describe('reading netlify.toml', () => {
-  test('the real file: three redirects in order, one header block', () => {
+  test('the real file: three redirects in order, microphone limited to koto', () => {
     const { redirects, headers } = loadRoutingConfig(ROOT);
     assert.deepEqual(redirects.map((r) => [r.from, r.to, r.status]), [
       ['/api/*', '/.netlify/functions/:splat', 200],
       ['/italian/*', '/forza/', 301],
       ['/*', '/404.html', 404]
     ]);
-    assert.equal(headers.length, 1);
+    assert.deepEqual(headers.map(h => h.for), ['/*', '/koto/*']);
+    for (const path of ['/', '/plants/', '/koto-other/', '/koto/', '/koto/index.html']) {
+      const policy = headersFor(headers, path);
+      const mic = path.startsWith('/koto/') ? '(self)' : '()';
+      assert.equal(policy['Permissions-Policy'], 'geolocation=(), camera=(), microphone=' + mic);
+      assert.equal(policy['X-Content-Type-Options'], 'nosniff');
+    }
     assert.equal(headers[0].for, '/*');
     assert.equal(headers[0].values['X-Content-Type-Options'], 'nosniff');
   });
