@@ -10,6 +10,17 @@
 <div id="strings"></div>
 <div id="note" aria-live="polite">絃をタップして音を確認</div><small>参考音（合成音） • A = 440 Hz</small>
 </section>
+<section>
+<h2>チューナー</h2><button class="go" id="mic" aria-pressed="false">マイクをオン</button>
+<div class="row" style="width:100%"><label>絃 <select id="target"></select></label><strong id="goal"></strong></div>
+<div style="width:100%;text-align:center">
+<strong id="reading"></strong>
+<div style="position:relative;margin:14px 0 6px;height:12px;border-radius:8px;background:linear-gradient(90deg,#f1dfcf 45%,#97c6ad 45% 55%,#f1dfcf 55%)">
+<div hidden id="needle" style="position:absolute;top:-6px;height:24px;width:4px;transform:translateX(-50%);border-radius:3px"></div></div>
+<small class="row"><span>低い −50¢</span><span>0</span><span>+50¢ 高い</span></small>
+</div>
+<small>上の平調子に連動します。±5セント以内で緑色になります。音声は端末内で解析し、録音・送信しません。</small>
+</section>
 <section><h2>フレーズ練習</h2><button id="edit" aria-pressed="false">＋ 絃を選んで追加</button>
 <div id="seq"></div>
 <div class="row"><button id="play" class="go">▶ 再生</button><button id="loop" aria-pressed="true" class="active">↻ 反復</button><button id="undo">戻す</button><button id="clear">クリア</button></div>
@@ -41,7 +52,7 @@ let o=audio.createOscillator(),g=audio.createGain(),end=t+(click?.055:1.7/h)
 o.frequency.value=f*h;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.19/h,t+.004);g.gain.exponentialRampToValueAtTime(.0001,end)
 o.connect(g).connect(audio.destination);o.start(t);o.stop(end)
 }}
-function stop(){clearTimeout(timer);mode='';$('play').textContent='▶ 再生';$('scale').textContent='全絃を聴く';$('tick').textContent='メトロノーム ▶';document.querySelectorAll('#seq .active,#strings .active').forEach(b=>b.classList.remove('active'))}
+function stop(){closeMic();clearTimeout(timer);mode='';$('play').textContent='▶ 再生';$('scale').textContent='全絃を聴く';$('tick').textContent='メトロノーム ▶';document.querySelectorAll('#seq .active,#strings .active').forEach(b=>b.classList.remove('active'))}
 function run(kind,j=0,force=false){
 let same=mode===kind;stop();if(same&&!force)return
 mode=kind;$(kind).textContent='■ 停止'
@@ -77,12 +88,107 @@ $('loop').onclick=()=>toggle('loop',repeat=!repeat)
 $('clear').onclick=()=>change([])
 $('undo').onclick=()=>{stop();phrase=history.pop();draw();save()}
 $('rest').onclick=()=>change([...phrase,-1])
-$('key').onchange=()=>{stop();strings();$('note').textContent='絃をタップして音を確認';save()}
+$('key').onchange=()=>{stop();strings();targets();$('note').textContent='絃をタップして音を確認';save()}
 for(let id of ['play','scale','tick'])$(id).onclick=()=>run(id)
 function tempo(){ $('tempo').textContent=$('speed').value;save() }
 $('speed').oninput=tempo
 $('minus').onclick=()=>{$('speed').stepDown();tempo()}
 $('plus').onclick=()=>{$('speed').stepUp();tempo()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+// YIN normalised difference, first clear trough, then sub-sample interpolation.
+function pitch(x, rate){
+  const limit=Math.ceil(rate/105), n=x.length-limit-2
+  let power=0,total=0
+  for(let i=0;i<n;i++)power+=x[i]*x[i]
+  if(power/n<0.000009)return null
+  const d=new Float64Array(limit+2)
+  for(let lag=1;lag<=limit+1;lag++){
+    let sum=0
+    for(let i=0;i<n;i++)sum+=(x[i]-x[i+lag])**2
+    total+=sum
+    d[lag]=total?sum*lag/total:1
+    const k=lag-1
+    if(k>1 && d[k]<.14 && d[k]<d[k-1] && d[k]<=d[lag]){
+      return rate/(k+.5*(d[k-1]-d[lag])/(d[k-1]+d[lag]-2*d[k]))
+    }
+  }
+  return null
+}
+let session=null
+function targetHz(){return 440*2**((midi(+$('target').value)-69)/12)}
+function targets(){
+  const previous=$('target').selectedIndex
+  $('target').replaceChildren()
+  Array.from(names).forEach((name,i)=>$('target').add(new Option(name+'　'+label(midi(i)),i)))
+  $('target').selectedIndex=Math.max(0,previous)
+  resetMeter()
+}
+function resetMeter(){
+  $('goal').textContent=targetHz().toFixed(1)+' Hz'
+  $('needle').hidden=true
+  $('reading').textContent=session?'選んだ絃を１本ずつ弾いてください':'絃を選び、マイクをオンにしてください'
+}
+function closeMic(){
+  if(!session)return
+  const old=session
+  session=null
+  clearInterval(old.timer)
+  old.source?.disconnect()
+  old.stream?.getTracks().forEach(track=>track.stop())
+  $('mic').textContent='マイクをオン'
+  $('mic').setAttribute('aria-pressed','false')
+  resetMeter()
+}
+$('mic').onclick=async()=>{
+  if(session)return closeMic()
+  stop()
+  if(!navigator.mediaDevices?.getUserMedia){
+    $('reading').textContent='HTTPS対応のブラウザで開いてください'
+    return
+  }
+  const current=session={}
+  $('mic').textContent='マイクをオフ'
+  $('mic').setAttribute('aria-pressed','true')
+  $('reading').textContent='マイクの許可を待っています…'
+  try{
+    audio??=new AudioContext()
+    await audio.resume()
+    if(current!==session)return
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})
+    if(current!==session){stream.getTracks().forEach(track=>track.stop());return}
+    current.stream=stream
+    stream.getAudioTracks()[0].onended=()=>{if(session===current)closeMic()}
+    const analyser=audio.createAnalyser()
+    analyser.fftSize=audio.sampleRate>64000?8192:4096
+    current.source=audio.createMediaStreamSource(stream)
+    current.source.connect(analyser)
+    const buffer=new Float32Array(analyser.fftSize)
+    resetMeter()
+    let last=0
+    current.timer=setInterval(()=>{
+      analyser.getFloatTimeDomainData(buffer)
+      const hz=pitch(buffer,audio.sampleRate)
+      if(!hz){
+        if(Date.now()-last>1200)resetMeter()
+        return
+      }
+      last=Date.now()
+      const cents=Math.round(1200*Math.log2(hz/targetHz()))
+      const ok=Math.abs(cents)<=5
+      $('needle').hidden=false
+      $('needle').style.left=50+Math.max(-49,Math.min(49,cents))+'%'
+      $('needle').style.background=ok?'#285747':'#a74d32'
+      $('reading').textContent=hz.toFixed(1)+' Hz　'+(cents>0?'+':'')+cents+' ¢　'+
+        (Math.abs(cents)>150?'絃・調子を確認':ok?'ぴったり':cents<0?'低い':'高い')
+    },100)
+  }catch(error){
+    if(session!==current)return
+    closeMic()
+    $('reading').textContent=error.name==='NotAllowedError'?'ブラウザでマイクの使用を許可してください':'マイクを確認して、もう一度お試しください'
+  }
+}
+$('target').onchange=resetMeter
+window.addEventListener('pagehide',closeMic)
+targets()
 strings();draw();tempo()
 </script></html>
