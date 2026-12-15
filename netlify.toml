@@ -56,3 +56,9 @@
 # after a deploy (seen as raw i18n keys in the plant editor). Netlify's
 # default — ETag revalidation on every request — keeps them cached but
 # never stale: unchanged files answer with a cheap 304.
+
+# Only the practice room needs audio input for its local tuner.
+[[headers]]
+  for = "/koto/*"
+  [headers.values]
+    Permissions-Policy = "geolocation=(), camera=(), microphone=(self)"
