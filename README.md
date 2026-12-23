@@ -264,6 +264,8 @@ A merge to `main` changes nothing on the server. This repository has no
 deploy workflow, so nothing builds or deploys by itself: the site is deployed by
 hand, on purpose (decided 21 November 2026). After a merge:
 
+There is one more way, once it is switched on: Mission Control's Deploys page can deploy, hold and roll back (`.github/workflows/deploy.yml`, which has no push trigger, so a merge still deploys nothing). It needs the server's deploy key for this repo, the repository variable `DEPLOY_TO_APPS01` set to `true`, and the server's compose file taking its tag from `APP_REF` (projects repo, `infra/apps/_own/README.md`). After that move, step 4 below sets `APP_REF=<tag>` in `/srv/shinyashimada/.env` instead of editing the image line.
+
 1. **Check the tests passed.** Every push to `main` runs `npm test` and
    `npm run test:browser` on GitHub (`.github/workflows/test.yml`); deploy
    only a commit whose run is green:

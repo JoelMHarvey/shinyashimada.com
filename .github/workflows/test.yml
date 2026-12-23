@@ -5,7 +5,9 @@
 # No secret is needed. Nothing here deploys: the site is deployed by hand.
 name: test
 
+# deploy.yml runs these too, as its first job, and deploys only when they pass.
 on:
+  workflow_call:
   push:
     branches: [main]
   pull_request:
@@ -17,7 +19,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: test-${{ github.ref }}
+  # The event is in the name so that the weekly run and a deploy's tests, both
+  # on main, never cancel each other.
+  group: test-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
