@@ -722,7 +722,7 @@ shinyashimada.com/
 │   └── js/     dom · i18n · shell · store · care · charts · weather · es-autocomplete + page scripts
 ├── data/       species.json · croissants.json · library-seed.json · magazines-seed.json · plants-seed.json · es-common.json
 ├── netlify/functions/   weather.mjs · news.mjs · store.mjs · books.mjs · …
-├── netlify/lib/         db · records · books · cors · trello · balcony · blob-store · s3-blobs
+├── netlify/lib/         db · records · http · books · cors · trello · balcony · blob-store · s3-blobs
 ├── server/              the Node server for running without Netlify (+ Dockerfile)
 ├── docs/                RUNBOOK.md (down, restore, changing keys) · onenote-import.md
 ├── tests/

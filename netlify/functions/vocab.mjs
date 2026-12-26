@@ -26,7 +26,7 @@ import pg from 'pg';
 
 import { corsHeaders, preflight } from '../lib/cors.mjs';
 import { connectionFor } from '../lib/db-ssl.mjs';
-import { checkPasscode, lockedResponseInit } from '../lib/passcode.mjs';
+import { crossOriginJson, passcodeVerdict, refuse } from '../lib/http.mjs';
 import { buildSuggestIndex } from '../lib/vocab-suggest.mjs';
 import { cleanDefinition, looksLikeTerm, maskTerm, slug } from '../lib/vocab-text.mjs';
 
@@ -62,35 +62,13 @@ function getPool() {
   return pool;
 }
 
-function json(body, status, req, extra = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      // The deck changes only when Shin re-imports his notebook, but a stale
-      // deck mid-game would be confusing, so keep it short and revalidated.
-      // Private: a public copy would be kept at Netlify's edge and handed to
-      // the next caller of the same URL, passcode or not.
-      'Cache-Control': status === 200 ? 'private, max-age=60' : 'no-store',
-      ...corsHeaders(req),
-      ...extra
-    }
-  });
-}
+// The deck changes only when Shin re-imports his notebook, but a stale
+// deck mid-game would be confusing, so keep it short and revalidated.
+// Private: a public copy would be kept at Netlify's edge and handed to
+// the next caller of the same URL, passcode or not.
+const json = crossOriginJson('private, max-age=60');
 
-/** 'ok', 'bad' or 'locked' (too many wrong guesses from this address). */
-async function passcodeVerdict(req, context) {
-  if (!process.env.SITE_PASSCODE) return 'ok';
-  return checkPasscode(req, context);
-}
-
-function refuse(verdict, req) {
-  if (verdict === 'locked') {
-    const locked = lockedResponseInit();
-    return json(locked.body, locked.status, req, locked.headers);
-  }
-  return json({ error: 'unauthorized' }, 401, req);
-}
+const refused = (verdict, req) => refuse(verdict, { error: 'unauthorized' }, corsHeaders(req));
 
 /** Fisher-Yates, seeded from Math.random — deck order need not be reproducible. */
 function shuffle(items) {
@@ -158,16 +136,6 @@ function buildDeck(rows, lang, size) {
   return shuffle(questions).slice(0, size);
 }
 
-/**
- * Writing is stricter than reading: a passcode must be configured *and*
- * match. Reads fall open when SITE_PASSCODE is unset, which is a reasonable
- * default for a personal site; letting anyone add rows would not be.
- */
-async function writeVerdict(req, context) {
-  if (!process.env.SITE_PASSCODE) return 'bad';
-  return checkPasscode(req, context);
-}
-
 const MAX_WRITE_ENTRIES = 500;
 const MAX_TERM = 120;
 const MAX_DEFINITION = 2000;
@@ -225,8 +193,10 @@ export default async (req, context) => {
   /* ---------------------------------------------------------------- write */
 
   if (req.method === 'POST' || req.method === 'DELETE') {
-    const verdict = await writeVerdict(req, context);
-    if (verdict !== 'ok') return refuse(verdict, req);
+    // Writing is stricter than reading: a passcode must be configured *and*
+    // match, because letting anyone add rows would not be reasonable.
+    const verdict = await passcodeVerdict(req, context, { whenUnset: 'bad' });
+    if (verdict !== 'ok') return refused(verdict, req);
     if (!db) return json({ error: 'no_database' }, 503, req);
 
     if (req.method === 'DELETE') {
@@ -359,7 +329,7 @@ export default async (req, context) => {
   }
 
   const verdict = await passcodeVerdict(req, context);
-  if (verdict !== 'ok') return refuse(verdict, req);
+  if (verdict !== 'ok') return refused(verdict, req);
   if (!db) return json({ error: 'no_database' }, 503, req);
 
   const lang = LANG_RE.test(url.searchParams.get('lang') || '') ? url.searchParams.get('lang') : 'en';

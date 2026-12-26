@@ -24,7 +24,7 @@ import pg from 'pg';
 
 import { corsHeaders, preflight } from '../lib/cors.mjs';
 import { connectionFor } from '../lib/db-ssl.mjs';
-import { checkPasscode, lockedResponseInit } from '../lib/passcode.mjs';
+import { json, passcodeVerdict, refuse } from '../lib/http.mjs';
 import { prepareRecords, writeRecords } from '../lib/records.mjs';
 
 const { Pool } = pg;
@@ -76,23 +76,6 @@ async function ensureSchema(db) {
   return schemaReady;
 }
 
-function json(body, status = 200, extraHeaders = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      ...extraHeaders
-    }
-  });
-}
-
-/** 'ok', 'bad' or 'locked' (too many wrong guesses from this address). */
-async function passcodeVerdict(req, context) {
-  if (!process.env.SITE_PASSCODE) return 'ok';    // no passcode configured = open
-  return checkPasscode(req, context);
-}
-
 function rowToRecord(row) {
   return {
     ...row.data,
@@ -113,13 +96,7 @@ export default async function handler(req, context) {
   const cors = corsHeaders(req);
   const reply = (body, status = 200, extra = {}) => json(body, status, { ...cors, ...extra });
 
-  const refuse = (verdict) => {
-    if (verdict === 'locked') {
-      const locked = lockedResponseInit();
-      return reply(locked.body, locked.status, locked.headers);
-    }
-    return reply({ error: 'Passcode required.', code: 'unauthorized' }, 401);
-  };
+  const refused = (verdict) => refuse(verdict, { error: 'Passcode required.', code: 'unauthorized' }, cors);
 
   const url = new URL(req.url);
   const authRequired = !!process.env.SITE_PASSCODE;
@@ -164,7 +141,7 @@ export default async function handler(req, context) {
     }
     if (!PUBLIC_READ.has(collection)) {
       const verdict = await passcodeVerdict(req, context);
-      if (verdict !== 'ok') return refuse(verdict);
+      if (verdict !== 'ok') return refused(verdict);
     }
 
     const since = url.searchParams.get('since');
@@ -194,7 +171,7 @@ export default async function handler(req, context) {
 
   if (req.method === 'POST') {
     const verdict = await passcodeVerdict(req, context);
-    if (verdict !== 'ok') return refuse(verdict);
+    if (verdict !== 'ok') return refused(verdict);
 
     let body;
     try {

@@ -81,17 +81,6 @@ export function secretsMatch(a, b) {
   return diff === 0;
 }
 
-export function json(body, status = 200, extraHeaders = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      ...extraHeaders
-    }
-  });
-}
-
 /* ------------------------------------------------------------- writing -- */
 
 /**

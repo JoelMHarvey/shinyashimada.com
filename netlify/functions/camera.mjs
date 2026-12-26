@@ -12,8 +12,8 @@
    authenticated — see homelab/README.md.
    ========================================================================== */
 
-import { json } from '../lib/records.mjs';
-import { checkPasscode, lockedResponseInit } from '../lib/passcode.mjs';
+import { json, refuse } from '../lib/http.mjs';
+import { checkPasscode } from '../lib/passcode.mjs';
 
 const ALLOWED_MODES = new Set(['iframe', 'hls']);
 
@@ -30,13 +30,7 @@ export default async function handler(req, context) {
     }, 503);
   }
   const verdict = await checkPasscode(req, context);
-  if (verdict === 'locked') {
-    const locked = lockedResponseInit();
-    return json(locked.body, locked.status, locked.headers);
-  }
-  if (verdict !== 'ok') {
-    return json({ error: 'Passcode required.', code: 'unauthorized' }, 401);
-  }
+  if (verdict !== 'ok') return refuse(verdict, { error: 'Passcode required.', code: 'unauthorized' });
 
   const url = process.env.CAMERA_STREAM_URL;
   if (!url) {

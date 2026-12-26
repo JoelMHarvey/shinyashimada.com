@@ -8,6 +8,8 @@
    Query: ?lat=&lon=  (defaults to central Tokyo)
    ========================================================================== */
 
+import { cacheWhenOk, json } from '../lib/http.mjs';
+
 const DEFAULT_LAT = 35.6762;
 const DEFAULT_LON = 139.6503;
 const UPSTREAM = 'https://api.open-meteo.com/v1/forecast';
@@ -16,18 +18,8 @@ const CACHE_MS = 10 * 60 * 1000;
 /** Per-container memo so repeated hits inside 10 minutes cost nothing. */
 const memo = new Map();
 
-function json(body, status = 200, headers = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': status === 200
-        ? 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800'
-        : 'no-store',
-      ...headers
-    }
-  });
-}
+const reply = (body, status = 200) =>
+  json(body, status, cacheWhenOk(status, 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800'));
 
 /**
  * Balcony advisories. Thresholds are tuned for container plants on an exposed
@@ -86,7 +78,7 @@ export default async function handler(req) {
 
   const hit = memo.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) {
-    return json({ ...hit.body, cached: true });
+    return reply({ ...hit.body, cached: true });
   }
 
   const params = new URLSearchParams({
@@ -131,12 +123,12 @@ export default async function handler(req) {
     };
 
     memo.set(key, { at: Date.now(), body });
-    return json(body);
+    return reply(body);
   } catch (err) {
     console.error('[weather] fetch failed', err);
     // Serve a stale copy rather than an error screen when we have one.
-    if (hit) return json({ ...hit.body, cached: true, stale: true });
-    return json({ ok: false, error: 'Could not reach the weather service.', code: 'upstream-failed' }, 502);
+    if (hit) return reply({ ...hit.body, cached: true, stale: true });
+    return reply({ ok: false, error: 'Could not reach the weather service.', code: 'upstream-failed' }, 502);
   } finally {
     clearTimeout(timer);
   }
