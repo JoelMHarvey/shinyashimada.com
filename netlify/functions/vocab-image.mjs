@@ -19,7 +19,7 @@
    ========================================================================== */
 
 import { corsHeaders, preflight } from '../lib/cors.mjs';
-import { checkPasscode, lockedResponseInit } from '../lib/passcode.mjs';
+import { crossOriginJson, passcodeVerdict, refuse } from '../lib/http.mjs';
 import {
   IMAGE_TYPES,
   MAX_IMAGE_BYTES,
@@ -28,34 +28,15 @@ import {
   putImage
 } from '../lib/images.mjs';
 
-function json(body, status, req, extra = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      ...corsHeaders(req),
-      ...extra
-    }
-  });
-}
-
-/** 'ok', 'bad' or 'locked'. Reads fall open with no passcode set; uploads do not. */
-async function passcodeVerdict(req, context) {
-  if (!process.env.SITE_PASSCODE) return req.method === 'GET' ? 'ok' : 'bad';
-  return checkPasscode(req, context);
-}
+const json = crossOriginJson();
 
 export default async (req, context) => {
   const pre = preflight(req);
   if (pre) return pre;
 
-  const verdict = await passcodeVerdict(req, context);
-  if (verdict === 'locked') {
-    const locked = lockedResponseInit();
-    return json(locked.body, locked.status, req, locked.headers);
-  }
-  if (verdict !== 'ok') return json({ error: 'unauthorized' }, 401, req);
+  // Reads fall open with no passcode set; uploads do not.
+  const verdict = await passcodeVerdict(req, context, { whenUnset: req.method === 'GET' ? 'ok' : 'bad' });
+  if (verdict !== 'ok') return refuse(verdict, { error: 'unauthorized' }, corsHeaders(req));
 
   const url = new URL(req.url);
 

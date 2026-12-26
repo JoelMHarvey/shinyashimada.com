@@ -15,6 +15,7 @@
    ========================================================================== */
 
 import { corsHeaders, preflight } from '../lib/cors.mjs';
+import { cacheWhenOk, json } from '../lib/http.mjs';
 
 const FEEDS = {
   en: [
@@ -193,19 +194,6 @@ function merge(groups) {
   return out.slice(0, TOTAL);
 }
 
-function json(body, status = 200, extra = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': status === 200
-        ? 'public, max-age=300, s-maxage=600, stale-while-revalidate=3600'
-        : 'no-store',
-      ...extra
-    }
-  });
-}
-
 export default async function handler(req) {
   /* A preflight is answered before any feed is touched: the browser sends it
      with no query of its own and will not follow up until it succeeds. */
@@ -215,7 +203,10 @@ export default async function handler(req) {
   /* Per request, not per cache entry: the memo below holds bodies, and the
      allowed origin differs between callers. `Vary: Origin` comes with them. */
   const cors = corsHeaders(req);
-  const reply = (body, status = 200) => json(body, status, cors);
+  const reply = (body, status = 200) => json(body, status, {
+    ...cacheWhenOk(status, 'public, max-age=300, s-maxage=600, stale-while-revalidate=3600'),
+    ...cors
+  });
 
   const url = new URL(req.url);
   const requested = (url.searchParams.get('lang') || 'en').toLowerCase();

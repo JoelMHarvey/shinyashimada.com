@@ -20,7 +20,7 @@
    ========================================================================== */
 
 import { corsHeaders, preflight } from '../lib/cors.mjs';
-import { checkPasscode, lockedResponseInit } from '../lib/passcode.mjs';
+import { crossOriginJson, passcodeVerdict, refuse } from '../lib/http.mjs';
 import {
   cleanIsbn,
   isValidIsbn,
@@ -33,26 +33,10 @@ import {
 const LOOKUP_TIMEOUT_MS = 6000;
 const MAX_QUERY_LENGTH = 200;
 
-function json(body, status, req, extra = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      // Catalogue answers barely change, so the browser keeps them an hour.
-      // Private, not public: a shared copy at Netlify's edge would answer the
-      // next caller of the same URL without asking for the passcode.
-      'Cache-Control': status === 200 ? 'private, max-age=3600' : 'no-store',
-      ...corsHeaders(req),
-      ...extra
-    }
-  });
-}
-
-/** 'ok', 'bad' or 'locked' (too many wrong guesses from this address). */
-async function passcodeVerdict(req, context) {
-  if (!process.env.SITE_PASSCODE) return 'ok';
-  return checkPasscode(req, context);
-}
+// Catalogue answers barely change, so the browser keeps them an hour.
+// Private, not public: a shared copy at Netlify's edge would answer the
+// next caller of the same URL without asking for the passcode.
+const json = crossOriginJson('private, max-age=3600');
 
 /** Fetch and parse JSON, returning null on any failure — one dead catalogue
     must not take the other down with it. */
@@ -110,12 +94,8 @@ export default async function handler(req, context) {
     return json({ error: 'Method not allowed.', code: 'bad-method' }, 405, req);
   }
   const verdict = await passcodeVerdict(req, context);
-  if (verdict === 'locked') {
-    const locked = lockedResponseInit();
-    return json(locked.body, locked.status, req, locked.headers);
-  }
   if (verdict !== 'ok') {
-    return json({ error: 'Passcode required.', code: 'unauthorized' }, 401, req);
+    return refuse(verdict, { error: 'Passcode required.', code: 'unauthorized' }, corsHeaders(req));
   }
 
   const url = new URL(req.url);

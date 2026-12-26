@@ -29,4 +29,4 @@ export function getPool() {
   return pool;
 }
 
-export { ensureSchema, readCollection, writeRecord, secretsMatch, json } from './records.mjs';
+export { ensureSchema, readCollection, writeRecord, secretsMatch } from './records.mjs';

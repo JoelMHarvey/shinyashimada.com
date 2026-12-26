@@ -15,33 +15,23 @@
    inconvenience — so it returns 503 rather than quietly operating in the open.
    ========================================================================== */
 
-import { getPool, ensureSchema, json } from '../lib/db.mjs';
-import { checkPasscode, lockedResponseInit } from '../lib/passcode.mjs';
+import { getPool, ensureSchema } from '../lib/db.mjs';
+import { json, refuse } from '../lib/http.mjs';
+import { checkPasscode } from '../lib/passcode.mjs';
 import { isConfigured, listBoards, listLists } from '../lib/trello.mjs';
 import { readSettings, writeSettings, syncBalconyToTrello } from '../lib/balcony.mjs';
-
-async function authorised(req, context) {
-  if (!process.env.SITE_PASSCODE) return { ok: false, reason: 'no-passcode' };
-  const verdict = await checkPasscode(req, context);
-  return verdict === 'ok' ? { ok: true } : { ok: false, reason: verdict === 'locked' ? 'locked' : 'unauthorized' };
-}
 
 export default async function handler(req, context) {
   const url = new URL(req.url);
 
-  const auth = await authorised(req, context);
-  if (auth.reason === 'locked') {
-    const locked = lockedResponseInit();
-    return json(locked.body, locked.status, locked.headers);
+  if (!process.env.SITE_PASSCODE) {
+    return json({
+      error: 'Set SITE_PASSCODE before enabling Trello sync — this endpoint reaches a Trello account and will not run unprotected.',
+      code: 'passcode-required'
+    }, 503);
   }
-  if (!auth.ok) {
-    return auth.reason === 'no-passcode'
-      ? json({
-          error: 'Set SITE_PASSCODE before enabling Trello sync — this endpoint reaches a Trello account and will not run unprotected.',
-          code: 'passcode-required'
-        }, 503)
-      : json({ error: 'Passcode required.', code: 'unauthorized' }, 401);
-  }
+  const verdict = await checkPasscode(req, context);
+  if (verdict !== 'ok') return refuse(verdict, { error: 'Passcode required.', code: 'unauthorized' });
 
   if (!isConfigured()) {
     return json({
