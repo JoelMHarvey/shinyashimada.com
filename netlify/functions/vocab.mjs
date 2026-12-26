@@ -183,215 +183,197 @@ function prepare(raw) {
   };
 }
 
-export default async (req, context) => {
-  const pre = preflight(req);
-  if (pre) return pre;
+/** DELETE ?id= */
+async function deleteEntry(db, url, req) {
+  const id = Number(url.searchParams.get('id'));
+  if (!Number.isInteger(id) || id <= 0) return json({ error: 'bad_id' }, 400, req);
+  try {
+    const { rowCount } = await db.query(
+      `DELETE FROM vocab_entries WHERE id = $1 AND language = 'es'`, [id]
+    );
+    return json({ deleted: rowCount }, rowCount ? 200 : 404, req);
+  } catch (err) {
+    console.error('[vocab] delete failed', err);
+    return json({ error: 'query_failed' }, 500, req);
+  }
+}
 
-  const url = new URL(req.url);
-  const db = getPool();
+/**
+ * The cards in a POST body, checked and shaped, and the unit to create with
+ * them if one was named. Everything is validated before anything is written,
+ * so a bad row twenty lines into a paste does not leave the first nineteen
+ * committed. Returns { ready, newTopic }, or { refusal, status } to send back.
+ */
+function readSubmission(body) {
+  const submitted = Array.isArray(body?.entries) ? body.entries : [body];
+  if (!submitted.length) return { refusal: { error: 'nothing_submitted' }, status: 400 };
+  if (submitted.length > MAX_WRITE_ENTRIES) {
+    return { refusal: { error: 'too_many', max: MAX_WRITE_ENTRIES }, status: 413 };
+  }
 
-  /* ---------------------------------------------------------------- write */
+  const ready = [];
+  const rejected = [];
+  for (const [i, raw] of submitted.entries()) {
+    const { entry, error } = prepare(raw);
+    if (error) rejected.push({ row: i + 1, error });
+    else ready.push(entry);
+  }
+  if (rejected.length) return { refusal: { error: 'invalid', rejected }, status: 400 };
 
-  if (req.method === 'POST' || req.method === 'DELETE') {
-    // Writing is stricter than reading: a passcode must be configured *and*
-    // match, because letting anyone add rows would not be reasonable.
-    const verdict = await passcodeVerdict(req, context, { whenUnset: 'bad' });
-    if (verdict !== 'ok') return refused(verdict, req);
-    if (!db) return json({ error: 'no_database' }, 503, req);
+  const newTopic = body?.topic_label
+    ? { id: slug(body.topic_label), label: String(body.topic_label).trim().slice(0, 120) }
+    : null;
+  return { ready, newTopic };
+}
 
-    if (req.method === 'DELETE') {
-      const id = Number(url.searchParams.get('id'));
-      if (!Number.isInteger(id) || id <= 0) return json({ error: 'bad_id' }, 400, req);
-      try {
-        const { rowCount } = await db.query(
-          `DELETE FROM vocab_entries WHERE id = $1 AND language = 'es'`, [id]
-        );
-        return json({ deleted: rowCount }, rowCount ? 200 : 404, req);
-      } catch (err) {
-        console.error('[vocab] delete failed', err);
-        return json({ error: 'query_failed' }, 500, req);
-      }
-    }
+/** POST: add or update cards, all of them or none. */
+async function saveEntries(db, req) {
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: 'bad_json' }, 400, req);
+  }
+  const { ready, newTopic, refusal, status } = readSubmission(body);
+  if (refusal) return json(refusal, status, req);
 
-    let body;
-    try {
-      body = await req.json();
-    } catch {
-      return json({ error: 'bad_json' }, 400, req);
-    }
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
 
-    const submitted = Array.isArray(body?.entries) ? body.entries : [body];
-    if (!submitted.length) return json({ error: 'nothing_submitted' }, 400, req);
-    if (submitted.length > MAX_WRITE_ENTRIES) {
-      return json({ error: 'too_many', max: MAX_WRITE_ENTRIES }, 413, req);
-    }
-
-    // Validate everything before writing anything, so a bad row twenty
-    // lines into a paste does not leave the first nineteen committed.
-    const ready = [];
-    const rejected = [];
-    for (const [i, raw] of submitted.entries()) {
-      const { entry, error } = prepare(raw);
-      if (error) rejected.push({ row: i + 1, error });
-      else ready.push(entry);
-    }
-    if (rejected.length) return json({ error: 'invalid', rejected }, 400, req);
-
-    const newTopic = body?.topic_label
-      ? { id: slug(body.topic_label), label: String(body.topic_label).trim().slice(0, 120) }
-      : null;
-
-    const client = await db.connect();
-    try {
-      await client.query('BEGIN');
-
-      if (newTopic) {
-        await client.query(
-          `INSERT INTO vocab_topics (id, language, label_en, label_es, sort_order)
-           VALUES ($1, 'es', $2, $2,
-                   COALESCE((SELECT max(sort_order) + 1 FROM vocab_topics WHERE language = 'es'), 0))
-           ON CONFLICT (id) DO NOTHING`,
-          [newTopic.id, newTopic.label]
-        );
-      }
-
-      // Every entry must land in a unit that exists, or the foreign key
-      // would reject it with an error Shin cannot act on.
-      const topicIds = [...new Set(ready.map((e) => e.topic_id))];
-      const { rows: known } = await client.query(
-        `SELECT id FROM vocab_topics WHERE id = ANY($1::text[])`, [topicIds]
+    if (newTopic) {
+      await client.query(
+        `INSERT INTO vocab_topics (id, language, label_en, label_es, sort_order)
+         VALUES ($1, 'es', $2, $2,
+                 COALESCE((SELECT max(sort_order) + 1 FROM vocab_topics WHERE language = 'es'), 0))
+         ON CONFLICT (id) DO NOTHING`,
+        [newTopic.id, newTopic.label]
       );
-      const missing = topicIds.filter((id) => !known.some((k) => k.id === id));
-      if (missing.length) {
-        await client.query('ROLLBACK');
-        return json({ error: 'unknown_topic', topics: missing }, 400, req);
-      }
-
-      let inserted = 0;
-      let updated = 0;
-      for (const e of ready) {
-        const { rows } = await client.query(
-          `INSERT INTO vocab_entries
-             (language, topic_id, term, definition, cloze, image_key, image_alt,
-              level, note, source)
-           VALUES ('es',$1,$2,$3,$4,$5,$6,$7,$8,$9)
-           ON CONFLICT (language, topic_id, lower(term)) DO UPDATE SET
-             definition = EXCLUDED.definition,
-             cloze      = EXCLUDED.cloze,
-             image_key  = COALESCE(EXCLUDED.image_key, vocab_entries.image_key),
-             image_alt  = COALESCE(EXCLUDED.image_alt, vocab_entries.image_alt),
-             level      = EXCLUDED.level,
-             note       = EXCLUDED.note,
-             updated_at = now()
-           RETURNING (xmax = 0) AS is_insert`,
-          [e.topic_id, e.term, e.definition, e.cloze, e.image_key, e.image_alt,
-           e.level, e.note, e.source]
-        );
-        rows[0].is_insert ? inserted++ : updated++;
-      }
-
-      await client.query('COMMIT');
-      return json({ inserted, updated, topic: newTopic?.id ?? null }, 200, req);
-    } catch (err) {
-      await client.query('ROLLBACK').catch(() => {});
-      console.error('[vocab] write failed', err);
-      return json({ error: 'write_failed' }, 500, req);
-    } finally {
-      client.release();
     }
-  }
 
-  if (req.method !== 'GET') {
-    return json({ error: 'method_not_allowed' }, 405, req);
-  }
+    // Every entry must land in a unit that exists, or the foreign key
+    // would reject it with an error Shin cannot act on.
+    const topicIds = [...new Set(ready.map((e) => e.topic_id))];
+    const { rows: known } = await client.query(
+      `SELECT id FROM vocab_topics WHERE id = ANY($1::text[])`, [topicIds]
+    );
+    const missing = topicIds.filter((id) => !known.some((k) => k.id === id));
+    if (missing.length) {
+      await client.query('ROLLBACK');
+      return json({ error: 'unknown_topic', topics: missing }, 400, req);
+    }
 
-  if (url.searchParams.get('health')) {
-    if (!db) return json({ database: false, entries: 0, topics: 0 }, 200, req);
-    try {
-      const { rows } = await db.query(`
-        SELECT (SELECT count(*) FROM vocab_entries) AS entries,
-               (SELECT count(*) FROM vocab_topics)  AS topics
-      `);
-      return json(
-        {
-          database: true,
-          entries: Number(rows[0].entries),
-          topics: Number(rows[0].topics),
-          authRequired: Boolean(process.env.SITE_PASSCODE)
-        },
-        200,
-        req
+    let inserted = 0;
+    let updated = 0;
+    for (const e of ready) {
+      const { rows } = await client.query(
+        `INSERT INTO vocab_entries
+           (language, topic_id, term, definition, cloze, image_key, image_alt,
+            level, note, source)
+         VALUES ('es',$1,$2,$3,$4,$5,$6,$7,$8,$9)
+         ON CONFLICT (language, topic_id, lower(term)) DO UPDATE SET
+           definition = EXCLUDED.definition,
+           cloze      = EXCLUDED.cloze,
+           image_key  = COALESCE(EXCLUDED.image_key, vocab_entries.image_key),
+           image_alt  = COALESCE(EXCLUDED.image_alt, vocab_entries.image_alt),
+           level      = EXCLUDED.level,
+           note       = EXCLUDED.note,
+           updated_at = now()
+         RETURNING (xmax = 0) AS is_insert`,
+        [e.topic_id, e.term, e.definition, e.cloze, e.image_key, e.image_alt,
+         e.level, e.note, e.source]
       );
-    } catch (err) {
-      console.error('[vocab] health failed', err);
-      return json({ database: false, error: 'query_failed' }, 200, req);
+      rows[0].is_insert ? inserted++ : updated++;
     }
+
+    await client.query('COMMIT');
+    return json({ inserted, updated, topic: newTopic?.id ?? null }, 200, req);
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('[vocab] write failed', err);
+    return json({ error: 'write_failed' }, 500, req);
+  } finally {
+    client.release();
   }
+}
 
-  const verdict = await passcodeVerdict(req, context);
-  if (verdict !== 'ok') return refused(verdict, req);
-  if (!db) return json({ error: 'no_database' }, 503, req);
-
-  const lang = LANG_RE.test(url.searchParams.get('lang') || '') ? url.searchParams.get('lang') : 'en';
-  // Comma separated, because a round is built from whichever units are
-  // ticked: `?topic=unidad-6,unidad-11`.
-  const topics_ = (url.searchParams.get('topic') || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const level = url.searchParams.get('level');
-
-  if (topics_.some((t) => !SLUG_RE.test(t))) return json({ error: 'bad_topic' }, 400, req);
-  if (level && !SLUG_RE.test(level)) return json({ error: 'bad_level' }, 400, req);
-
-  // The unit list with a count each: a few hundred bytes, so the menu can be
-  // drawn without shipping 3,000 questions to a phone that wants ten.
-  if (url.searchParams.get('counts')) {
-    try {
-      const { rows } = await db.query(
-        `SELECT t.id, t.label_en, t.label_ja, t.label_es, t.level, t.sort_order,
-                count(e.id)::int AS count
-           FROM vocab_topics t
-           LEFT JOIN vocab_entries e ON e.topic_id = t.id AND e.language = 'es'
-          WHERE t.language = 'es'
-          GROUP BY t.id
-          ORDER BY t.sort_order, t.id`
-      );
-      return json({ topics: rows }, 200, req);
-    } catch (err) {
-      console.error('[vocab] counts failed', err);
-      return json({ error: 'query_failed' }, 500, req);
-    }
+/** ?health=1, answered without a passcode. */
+async function health(db, req) {
+  if (!db) return json({ database: false, entries: 0, topics: 0 }, 200, req);
+  try {
+    const { rows } = await db.query(`
+      SELECT (SELECT count(*) FROM vocab_entries) AS entries,
+             (SELECT count(*) FROM vocab_topics)  AS topics
+    `);
+    return json(
+      {
+        database: true,
+        entries: Number(rows[0].entries),
+        topics: Number(rows[0].topics),
+        authRequired: Boolean(process.env.SITE_PASSCODE)
+      },
+      200,
+      req
+    );
+  } catch (err) {
+    console.error('[vocab] health failed', err);
+    return json({ database: false, error: 'query_failed' }, 200, req);
   }
+}
 
-  // The autocomplete index for the writing box. Counting bigrams over every
-  // definition in the notebook is far too much work to repeat per keystroke —
-  // or even per page load — but the answer only changes when Shin imports or
-  // adds a word, so one build is reused until it goes stale.
-  if (url.searchParams.get('suggest')) {
-    const now = Date.now();
-    if (suggestMemo && now - suggestMemo.at < SUGGEST_TTL_MS) {
-      return json(suggestMemo.body, 200, req);
-    }
-    try {
-      const { rows } = await db.query(
-        `SELECT term, definition, example_es, gloss_en, part_of_speech
-           FROM vocab_entries
-          WHERE language = 'es'`
-      );
-      const body = buildSuggestIndex(rows);
-      suggestMemo = { at: now, body };
-      return json(body, 200, req);
-    } catch (err) {
-      console.error('[vocab] suggest failed', err);
-      return json({ error: 'query_failed' }, 500, req);
-    }
+/** ?counts=1 — the unit list with a count each: a few hundred bytes, so the
+    menu can be drawn without shipping 3,000 questions to a phone that wants
+    ten. */
+async function unitCounts(db, req) {
+  try {
+    const { rows } = await db.query(
+      `SELECT t.id, t.label_en, t.label_ja, t.label_es, t.level, t.sort_order,
+              count(e.id)::int AS count
+         FROM vocab_topics t
+         LEFT JOIN vocab_entries e ON e.topic_id = t.id AND e.language = 'es'
+        WHERE t.language = 'es'
+        GROUP BY t.id
+        ORDER BY t.sort_order, t.id`
+    );
+    return json({ topics: rows }, 200, req);
+  } catch (err) {
+    console.error('[vocab] counts failed', err);
+    return json({ error: 'query_failed' }, 500, req);
   }
+}
 
+/** ?suggest=1 — the autocomplete index for the writing box. Counting bigrams
+    over every definition in the notebook is far too much work to repeat per
+    keystroke — or even per page load — but the answer only changes when Shin
+    imports or adds a word, so one build is reused until it goes stale. */
+async function suggestions(db, req) {
+  const now = Date.now();
+  if (suggestMemo && now - suggestMemo.at < SUGGEST_TTL_MS) {
+    return json(suggestMemo.body, 200, req);
+  }
+  try {
+    const { rows } = await db.query(
+      `SELECT term, definition, example_es, gloss_en, part_of_speech
+         FROM vocab_entries
+        WHERE language = 'es'`
+    );
+    const body = buildSuggestIndex(rows);
+    suggestMemo = { at: now, body };
+    return json(body, 200, req);
+  } catch (err) {
+    console.error('[vocab] suggest failed', err);
+    return json({ error: 'query_failed' }, 500, req);
+  }
+}
+
+/** The WHERE clause for a card query. Only fixed column names and $n
+    placeholders go into the text; every value a visitor sends travels in
+    params. */
+function cardFilter({ topics, level, q }) {
   const where = ["language = 'es'"];
   const params = [];
-  if (topics_.length) {
-    params.push(topics_);
+  if (topics.length) {
+    params.push(topics);
     where.push(`topic_id = ANY($${params.length}::text[])`);
   }
   if (level) {
@@ -399,17 +381,23 @@ export default async (req, context) => {
     where.push(`level = $${params.length}`);
   }
 
-  // Browsing 3,463 cards wants a page at a time and a search box, not the
-  // whole table.
-  const q = (url.searchParams.get('q') || '').trim().slice(0, 80);
   if (q) {
     params.push(`%${q}%`);
     where.push(`(term ILIKE $${params.length} OR definition ILIKE $${params.length})`);
   }
+  return { where: where.join(' AND '), params };
+}
+
+/** The cards themselves: the raw rows, or with ?deck=1 a ready-made quiz. */
+async function cards(db, url, { topics: topicIds, level }, req) {
+  const lang = LANG_RE.test(url.searchParams.get('lang') || '') ? url.searchParams.get('lang') : 'en';
+  // Browsing 3,463 cards wants a page at a time and a search box, not the
+  // whole table.
+  const q = (url.searchParams.get('q') || '').trim().slice(0, 80);
   const askedLimit = Number(url.searchParams.get('limit'));
   const limit = Number.isFinite(askedLimit) && askedLimit > 0 ? Math.min(askedLimit, 500) : null;
   const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
-  const filter2 = where.join(' AND ');
+  const { where, params } = cardFilter({ topics: topicIds, level, q });
 
   try {
     const [entries, topics, total] = await Promise.all([
@@ -418,7 +406,7 @@ export default async (req, context) => {
                 gloss_en, gloss_ja, part_of_speech, gender, level,
                 example_es, example_en, note
            FROM vocab_entries
-          WHERE ${filter2}
+          WHERE ${where}
           ORDER BY topic_id, lower(term)
           ${limit ? `LIMIT ${limit} OFFSET ${offset}` : ''}`,
         params
@@ -429,10 +417,9 @@ export default async (req, context) => {
           WHERE language = 'es'
           ORDER BY sort_order, id`
       ),
-      // filter2 is built above from fixed column names and $n placeholders only;
-      // every value a visitor sends travels in params.
+      // See cardFilter: no visitor's value is in this text.
       // vibecheck-ignore-next-line: sql-string-building
-      db.query(`SELECT count(*)::int AS n FROM vocab_entries WHERE ${filter2}`, params)
+      db.query(`SELECT count(*)::int AS n FROM vocab_entries WHERE ${where}`, params)
     ]);
 
     if (url.searchParams.get('deck')) {
@@ -461,4 +448,47 @@ export default async (req, context) => {
     console.error('[vocab] query failed', err);
     return json({ error: 'query_failed' }, 500, req);
   }
+}
+
+export default async (req, context) => {
+  const pre = preflight(req);
+  if (pre) return pre;
+
+  const url = new URL(req.url);
+  const db = getPool();
+
+  if (req.method === 'POST' || req.method === 'DELETE') {
+    // Writing is stricter than reading: a passcode must be configured *and*
+    // match, because letting anyone add rows would not be reasonable.
+    const verdict = await passcodeVerdict(req, context, { whenUnset: 'bad' });
+    if (verdict !== 'ok') return refused(verdict, req);
+    if (!db) return json({ error: 'no_database' }, 503, req);
+    return req.method === 'DELETE' ? deleteEntry(db, url, req) : saveEntries(db, req);
+  }
+
+  if (req.method !== 'GET') {
+    return json({ error: 'method_not_allowed' }, 405, req);
+  }
+
+  if (url.searchParams.get('health')) return health(db, req);
+
+  const verdict = await passcodeVerdict(req, context);
+  if (verdict !== 'ok') return refused(verdict, req);
+  if (!db) return json({ error: 'no_database' }, 503, req);
+
+  // Comma separated, because a round is built from whichever units are
+  // ticked: `?topic=unidad-6,unidad-11`.
+  const topics = (url.searchParams.get('topic') || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const level = url.searchParams.get('level');
+
+
+  if (topics.some((t) => !SLUG_RE.test(t))) return json({ error: 'bad_topic' }, 400, req);
+  if (level && !SLUG_RE.test(level)) return json({ error: 'bad_level' }, 400, req);
+
+  if (url.searchParams.get('counts')) return unitCounts(db, req);
+  if (url.searchParams.get('suggest')) return suggestions(db, req);
+  return cards(db, url, { topics, level }, req);
 };
