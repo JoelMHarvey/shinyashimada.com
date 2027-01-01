@@ -8,7 +8,9 @@
 
 services:
   go2rtc:
-    image: alexxit/go2rtc:latest
+    # Pinned to a release and its digest, so a pull can't swap in a different
+    # build. Dependabot proposes updates (.github/dependabot.yml).
+    image: alexxit/go2rtc:1.11.0@sha256:9d36e11da12b098efae2342c50f11e4531874762f4b275151ddb23fe8f3e2a81
     container_name: balcony-go2rtc
     restart: unless-stopped
     network_mode: host          # simplest path to the camera on the LAN
@@ -17,7 +19,7 @@ services:
       - ./go2rtc.yaml:/config/go2rtc.yaml:ro
 
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
     container_name: balcony-tunnel
     restart: unless-stopped
     network_mode: host
