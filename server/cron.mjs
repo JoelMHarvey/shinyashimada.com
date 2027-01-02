@@ -105,9 +105,13 @@ export function schedule(expr, job, { now = () => new Date(), log = console } = 
     timer.unref?.();
   };
 
-  function arm() {
+  // `ran` is the minute that has just run. A timer can go off a little early,
+  // so the clock may still be short of it; the next run is always after it, or
+  // the same minute would run twice.
+  function arm(ran) {
     if (stopped) return;
-    const at = nextRun(parsed, now());
+    const from = now();
+    const at = nextRun(parsed, ran > from ? ran : from);
     upcoming = at;
     const wait = () => {
       if (stopped) return;
@@ -126,7 +130,7 @@ export function schedule(expr, job, { now = () => new Date(), log = console } = 
       } catch (err) {
         log.error('[cron] job failed', err);
       }
-      arm();
+      arm(at);
     };
     wait();
   }
