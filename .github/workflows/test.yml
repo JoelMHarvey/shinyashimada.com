@@ -2,7 +2,8 @@
 # `npm test` (Node only) and `npm run test:browser` (the pages in Chromium,
 # against the site served on port 8899 as the README says).
 #
-# No secret is needed. Nothing here deploys: the site is deployed by hand.
+# No secret is needed. Nothing here deploys: that is deploy.yml, which Mission
+# Control's Deploy button starts.
 name: test
 
 # deploy.yml runs these too, as its first job, and deploys only when they pass.

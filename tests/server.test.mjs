@@ -11,7 +11,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { after, before, describe, test } from 'node:test';
+import { after, before, describe, mock, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { createApp, clientIp, databaseUp } from '../server/server.mjs';
@@ -381,6 +381,32 @@ describe('the scheduler', () => {
     assert.equal(fired.length, 1);
     assert.equal(fired[0].getUTCSeconds(), 0);
     assert.ok(job.next > fired[0], 're-armed for the following minute');
+  });
+
+  test('a timer that goes off early still runs the job once', async () => {
+    // setTimeout can fire a little before the clock reaches the minute. The
+    // clock here is moved by hand, so the early timer is not left to luck.
+    mock.timers.enable({ apis: ['setTimeout'] });
+    const settle = () => new Promise((r) => setImmediate(r));
+    let clock = at('2026-12-26T20:59:59.970Z').getTime();
+    const fired = [];
+    const job = schedule('0 21 * * *', async (when) => { fired.push(when.toISOString()); },
+      { now: () => new Date(clock), log: quiet });
+    try {
+      clock += 28;              // the 30 ms timer goes off 2 ms short
+      mock.timers.tick(30);
+      await settle();
+      assert.deepEqual(fired, ['2026-12-26T21:00:00.000Z']);
+      assert.equal(job.next.toISOString(), '2026-12-27T21:00:00.000Z', 'the next day, not the same minute again');
+
+      clock += 60_000;          // past the minute: nothing more today
+      mock.timers.tick(60_000);
+      await settle();
+      assert.equal(fired.length, 1);
+    } finally {
+      job.stop();
+      mock.timers.reset();
+    }
   });
 });
 

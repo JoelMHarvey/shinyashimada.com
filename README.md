@@ -7,7 +7,8 @@ small backend for the things that need to remember state.
 `apps-01`: one Node process in Docker serves the pages and the functions,
 with Postgres on the same server and the pictures in a private bucket. It was
 built for Netlify and the code still sits under `netlify/`, but the domain no
-longer points at Netlify. DNS is at Cloudflare. It is built and deployed by hand; see
+longer points at Netlify. DNS is at Cloudflare. It is deployed from
+Mission Control's Deploys page, by a button; see
 *Updating the server's copy* below. When something is wrong, see
 [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 
@@ -53,8 +54,9 @@ device-only storage.
 
 ## Deploying to Netlify
 
-This is how the site ran until November 2026. It is kept because the
-repository still deploys to Netlify unchanged, and because the variables and
+This is how the site ran until November 2026. The Netlify team was deleted
+on 17 November 2026, so there is no Netlify site now. This is kept because the
+repository would still deploy to Netlify unchanged, and because the variables and
 routes below are the same on the server. The live site is the one described
 under *Running without Netlify*.
 
@@ -120,8 +122,8 @@ two.
 ## Running without Netlify
 
 This is how the live site runs. The same repository runs as one Node process
-on a server of our own (`apps-01`, behind its shared Caddy). Netlify deploys
-are unchanged:
+on a server of our own (`apps-01`, behind its shared Caddy). A Netlify
+deploy would still work:
 `netlify.toml` is as it was, and Netlify's build and functions take no
 notice of `server/`, `Dockerfile` or `.dockerignore`.
 
@@ -260,104 +262,48 @@ line, without the token; it never fails the sync. A run that is skipped
 
 ### Updating the server's copy
 
-A merge to `main` changes nothing on the server. This repository has no
-deploy workflow, so nothing builds or deploys by itself: the site is deployed by
-hand, on purpose (decided 21 November 2026). After a merge:
+A merge to `main` changes nothing on the server, on purpose (decided
+21 November 2026). The site goes out when Joel presses Deploy on Mission
+Control's Deploys page (ops.joelmharvey.com/deploys). That has been the way
+since 23 December 2026. After a merge:
 
-There is one more way, once it is switched on: Mission Control's Deploys page can deploy, hold and roll back (`.github/workflows/deploy.yml`, which has no push trigger, so a merge still deploys nothing). It needs the server's deploy key for this repo, the repository variable `DEPLOY_TO_APPS01` set to `true`, and the server's compose file taking its tag from `APP_REF` (projects repo, `infra/apps/_own/README.md`). After that move, step 4 below sets `APP_REF=<tag>` in `/srv/shinyashimada/.env` instead of editing the image line.
+1. **Press Deploy** on this site's page there. It shows the commits that will
+   go live before it asks. It starts `.github/workflows/deploy.yml`, which:
+   - runs all of `.github/workflows/test.yml` first, and stops if a test
+     fails;
+   - sends the newest commit on `main` to `apps-01`, which builds the
+     `Dockerfile` into `shinyashimada-app:<first 12 characters of the commit>`;
+   - writes that tag as `APP_REF` in `/srv/shinyashimada/.env`, starts the
+     new container and waits for its health check;
+   - puts the old image back, and fails, if the new one is not healthy.
 
-1. **Check the tests passed.** Every push to `main` runs `npm test` and
-   `npm run test:browser` on GitHub (`.github/workflows/test.yml`); deploy
-   only a commit whose run is green:
-
-   ```bash
-   gh run list --repo JoelMHarvey/shinyashimada.com --branch main --limit 1
-   ```
-
-   `npm test` also passes on your own machine, whatever its timezone.
-2. **Know what is on the server.** The site runs on `apps-01` as the
-   container `shinyashimada-app-1`, from a compose file at
-   `/srv/shinyashimada/docker-compose.yml`. That folder holds only the
-   compose file: it is not a git checkout, so there is nothing to pull
-   there. The compose file names the image outright, on one line (line 5 on
-   23 November 2026), and reads the settings from one file:
-
-   ```yaml
-   image: shinyashimada-app:<first 12 characters of the commit>
-   env_file: [/etc/shinyashimada/app.env]
-   ```
-
-   The image is built on the server, from a checkout on your own Mac, sent
-   over SSH. The steps below write `<server>` for the address you use to
-   reach `apps-01` over SSH (user and host); it is not written here.
-3. **On the Mac, build the image on the server.** In a checkout of this
-   repository:
-
-   ```bash
-   git fetch origin
-   TAG=$(git rev-parse origin/main | cut -c1-12)
-   echo $TAG                     # the commit about to go live
-   git archive origin/main | DOCKER_HOST=ssh://<server> docker build -t shinyashimada-app:$TAG -
-   ```
-
-   `git archive` sends exactly what is committed on `origin/main`, whatever
-   branch or unsaved work the checkout has. The image is the whole site,
-   pages included, so every change needs a build, a content-only one too.
-   The image that is running keeps its own tag, so it stays on the server as
-   the way back.
-4. **On `apps-01`, point the compose file at the new image.** Keep a copy of
-   the file as it was, change the one image line, and read it back. Type the
-   tag from step 3 in place of `<tag>`:
-
-   ```bash
-   cd /srv/shinyashimada
-   grep -n 'image:' docker-compose.yml          # the tag running now
-   sudo cp docker-compose.yml docker-compose.yml.bak
-   sudo sed -i 's|image: shinyashimada-app:.*|image: shinyashimada-app:<tag>|' docker-compose.yml
-   grep -n 'image:' docker-compose.yml          # the new tag
-   ```
-
-5. **Start the new one in place of the old.** Still in `/srv/shinyashimada`:
-
-   ```bash
-   sudo docker compose up -d --wait
-   ```
-
-   `--wait` returns once the container's own health check passes, and fails
-   if it does not. The site is away for the few seconds in between.
-6. **Check it.**
+   The image is the whole site, pages included, so a content-only change
+   needs a deploy too. A deploy never changes the compose file, the settings
+   in `/etc/shinyashimada`, the database or the Caddy site.
+2. **Check it.**
 
    ```bash
    curl -sS https://shinyashimada.com/api/health/live          # {"ok":true}
    curl -sS https://shinyashimada.com/api/health               # {"status":"ok","db":"up"}
    curl -sS 'https://shinyashimada.com/api/store?health=1'     # "database": true
    curl -sS -o /dev/null -w '%{http_code}\n' https://shinyashimada.com/api/trello   # 401 without the passcode
-   sudo docker logs --tail 20 shinyashimada-app-1              # the [cron] line with the next run
    ```
 
    Then open the balcony with the passcode. `/api/store?health=1` says
    `"ok": true` even with the database down, so read `database`.
-7. **If it is wrong, go back.** In `/srv/shinyashimada`, put the old image
-   line back and start it again. The old image is still on the server, so
-   this needs no build:
+3. **If it is wrong, go back.** On the same page, press *go back to this*
+   beside an older image. Nothing is built, and the site is then held: no
+   deploy goes out until you press Release. `docs/RUNBOOK.md`, step 6, has
+   the way to do it on the server.
 
-   ```bash
-   sudo cp docker-compose.yml.bak docker-compose.yml
-   grep -n 'image:' docker-compose.yml          # the tag from before
-   sudo docker compose up -d --wait
-   ```
+The same page has Hold (nothing deploys until Release). The workflow needs
+the repository variable `DEPLOY_TO_APPS01` to be `true`; unset it to stop
+deploys from here. The server's side of it is in the projects repo,
+`infra/deploy/README.md` and `infra/apps/_own/README.md`.
 
-   `docs/RUNBOOK.md` has the rest.
-8. **Write it down.** Change "Last deploy" below, and the same lines in
-   `docs/RUNBOOK.md`.
-
-**Last deploy:** 8 December 2026, `main` at `84f000c`, by Joel. Seen from
-outside afterwards: every section 200, `/api/health/live` 200,
-`/api/health` reporting `"db":"up"`, `/api/store?health=1` reporting
-`"database": true`, and `/api/trello` 401 without a key. The image that ran before it
-and `/srv/shinyashimada/docker-compose.yml.bak` (the compose file that names
-it) were left on the server as the way back; `grep -n 'image:'
-docker-compose.yml.bak` there shows its tag.
+**Last deploy:** 23 December 2026 (UTC), `main` at `9a6f3df`, by Joel from
+the Deploys page. This line is a note and can fall behind; the Deploys page
+has the live version and the history.
 
 A change to a setting needs no build: edit `/etc/shinyashimada/app.env`,
 make the container again so it reads the file
@@ -375,9 +321,9 @@ Nothing in them is secret, and nothing secret should be added.
 
 Done in this order, in November 2026: Caddy's certificate for the domain
 dates from 7 November, and the site answers from `apps-01`. The steps are kept as
-the record of what was done and as the way to do it again. Step 9's last
-part is the one thing not confirmed: whether the Netlify site and the Neon
-database have since been deleted.
+the record of what was done. There is no way back to the old hosts: Joel
+deleted the Netlify team on 17 November 2026 and the Neon account on
+6 December.
 
 1. **The bucket.** Create a private bucket in Hetzner Object Storage, `nbg1`,
    and an access key for it only.
@@ -432,11 +378,9 @@ database have since been deleted.
    cards, and the stale one re-posts jobs already done.
 9. **After.** Run the picture copy again; check the balcony, the library,
    a vocabulary deck, a picture and, the next morning, the Trello sync in
-   the container's log (`[cron] balcony-trello-sync ran: 200`). Keep the
-   Netlify site and Neon database for two weeks as the way back (until the
-   delegation has moved everyone, Netlify's copy also takes writes into Neon:
-   check `store_records` there for anything newer than the switch), then
-   delete the site.
+   the container's log (`[cron] balcony-trello-sync ran: 200`). The plan
+   was to keep the Netlify site and Neon database for two weeks as the way
+   back, then delete them. Both are deleted now (dates above).
 
 ### What does not work the same way
 

@@ -12,25 +12,25 @@ Some facts can only be read on the server. Those still unchecked are marked
 container, the compose file, the image tag and the settings file were read
 there by Joel during the deploy of 23 November 2026.
 
-**Last deploy:** 8 December 2026, `main` at `84f000c`, by Joel. Seen from
-outside afterwards: every section 200, `/api/health/live` 200,
-`/api/health` reporting `"db":"up"`, `/api/store?health=1` reporting
-`"database": true`, and `/api/trello` 401 without a key.
+**Last deploy:** 23 December 2026 (UTC), `main` at `9a6f3df`, by Joel from
+Mission Control's Deploys page. That page has the live version and the
+history; this line can fall behind it.
 
 ## Where things are
 
 | What | Where |
 |---|---|
 | The app | One Docker container on `apps-01`, `shinyashimada-app-1`, built from this repository's `Dockerfile`: `server/server.mjs` on port 8000, serving the pages, the functions and the daily Trello sync |
-| Its folder on the server | `/srv/shinyashimada`. It holds only the compose file, `docker-compose.yml` (and `docker-compose.yml.bak`, the copy from before the last deploy). It is not a git checkout, and this repository has no compose file: the one on the server is the only copy |
-| The image | Named outright in the compose file: `image: shinyashimada-app:<first 12 characters of the commit>` (line 5 on 23 November 2026). Built on the server over SSH from a checkout on Joel's Mac. The image from before the last deploy, `shinyashimada-app:fdc6393d8303`, was left on the server on 23 November 2026 |
+| Its folder on the server | `/srv/shinyashimada`. It holds the compose file, `docker-compose.yml`, and `.env`, which holds `APP_REF`, the tag of the image to run. It is not a git checkout, and this repository has no compose file: the one on the server is the only copy |
+| The image | `shinyashimada-app:<first 12 characters of the commit>`, built on the server by each deploy. The compose file takes the tag from `APP_REF` in `.env` (since 23 December 2026). At least the newest three images are kept as ways back |
 | Its settings | `/etc/shinyashimada/app.env`, read through the compose file's `env_file: [/etc/shinyashimada/app.env]`. The folder is named in `infra/apps/_postgres/settings.list`, so it is in the nightly settings backup |
 | The front door | The shared Caddy at `/srv/edge`, one file per site in `/srv/edge/sites/`. It holds the certificate, sends `www` to the apex and passes requests to the app on the `edge` network. This site's file name is **not verified** |
 | The database | `shinyashimada`, in the shared Postgres 17 cluster at `/srv/db`, reached as `postgres:5432` on the `data` network. Tables: `store_records`, `vocab_topics`, `vocab_entries` |
 | The pictures | A private bucket in Hetzner Object Storage, `nbg1`, named `rol-shinyashimada-images` in the backup kit's list. Prefixes: `vocab-images/` (the vocabulary cards' pictures), `passcode-failures/` and `vocab-usage/` (short-lived counters) |
 | DNS | Cloudflare holds the zone; the domain is registered at GoDaddy. Both names point straight at `apps-01`, with Cloudflare's proxy off |
-| Logs | The container's own output (`sudo docker logs shinyashimada-app-1`). Server errors also go to GlitchTip: `SENTRY_DSN` is set in `/etc/shinyashimada/app.env` (Joel's count, 23 November 2026). No real error from the running app has been seen in GlitchTip yet, so that path is unproven. Nothing watches the site from outside yet |
-| Deploys | By hand, by Joel, from a checkout on his Mac (his ruling, 21 November 2026). No workflow builds or deploys this site. Steps: README, "Updating the server's copy" |
+| Logs | The container's own output (`sudo docker logs shinyashimada-app-1`). Server errors also go to GlitchTip: `SENTRY_DSN` is set in `/etc/shinyashimada/app.env` (Joel's count, 23 November 2026). On 23 November 2026 a test error sent from inside the container reached GlitchTip and its mail arrived. The app's own reporter has not been seen to send one |
+| The watch | The private watch, a Cloudflare Worker outside our servers (projects repo, `infra/private-watch`), asks `/api/health` every 5 minutes. It emails Joel when the site goes down and when it is back. Mission Control asks the same address. No fire drill of this site is on record |
+| Deploys | Joel presses Deploy on Mission Control's Deploys page (ops.joelmharvey.com/deploys). It starts `.github/workflows/deploy.yml`, which runs the tests and then deploys. A merge deploys nothing. Steps: README, "Updating the server's copy" |
 
 The backup kit, the Caddy kit and the server's own notes are in the projects
 repo under `infra/` (`apps/_postgres/README.md`, `apps/_edge/README.md`,
@@ -45,11 +45,14 @@ Work down the list and stop when something is wrong.
    ```bash
    curl -sS -o /dev/null -w '%{http_code}\n' https://shinyashimada.com/
    curl -sS https://shinyashimada.com/api/health/live
+   curl -sS https://shinyashimada.com/api/health
    curl -sS 'https://shinyashimada.com/api/store?health=1'
    ```
 
    - `/api/health/live` answers 200 `{"ok":true}` whenever the Node process
      is up. It does not touch the database.
+   - `/api/health` is the address the watch asks. 200 with `"db":"up"` is
+     healthy; 503 with `"db":"down"` means the database (step 4).
    - `/api/store?health=1` answers 200 with `"ok": true` even when the
      database is down. Read the `database` field: `true` is healthy.
    - No answer at all, or a certificate error: the server or Caddy (step 5).
@@ -110,26 +113,29 @@ Work down the list and stop when something is wrong.
    `apps-01`; if it does not, look at the zone in Cloudflare. The certificate
    is Let's Encrypt's and Caddy renews it by itself.
 
-6. **Roll back.** If it broke after an update, go back to the image that was
-   running before. Each image is tagged with its commit, so the old one is
-   still on the server, and each deploy leaves the compose file from before
-   it as `docker-compose.yml.bak`. Put the old image line back and start it:
+6. **Roll back.** If it broke after a deploy, go back to an image that
+   worked. On Mission Control's Deploys page, open this site and press *go
+   back to this* beside the older image. Nothing is built. The database is not
+   changed.
+
+   If Mission Control or GitHub is down, do the same on `apps-01`:
 
    ```bash
-   cd /srv/shinyashimada
    sudo docker images shinyashimada-app          # the tags kept on the server
-   sudo cp docker-compose.yml.bak docker-compose.yml
-   grep -n 'image:' docker-compose.yml           # the tag from before
-   sudo docker compose up -d --wait
+   sudo deploy-app rollback shinyashimada <tag>
    ```
 
-   As left on 23 November 2026, the way back from `aa498d1` is the image
-   `shinyashimada-app:fdc6393d8303`, which `docker-compose.yml.bak` names. If
-   the `.bak` file is not the one wanted, edit the `image:` line by hand to
-   any tag `docker images` lists. If the image wanted is gone, build it
-   again from its commit as in the README's "Updating the server's copy",
-   with that commit in place of `origin/main`. Deploy `main` again once it
-   is fixed.
+   Both ways wait for the older image to be healthy, and both hold the site:
+   no deploy goes out until you press Release on the Deploys page. Once `main`
+   is fixed, press Release, then Deploy. If the Deploys page is down, take the
+   hold off on `apps-01` with `sudo deploy-app release shinyashimada`. That
+   deploys nothing by itself.
+
+   If `deploy-app` itself is the trouble, set the tag by hand. In
+   `/srv/shinyashimada`, change `APP_REF=` in `.env` to the older tag and run
+   `sudo docker compose up -d --wait`. This does not hold the site. Do not
+   edit the `image:` line in the compose file: deploys need it to read
+   `APP_REF`.
 
 7. **The pictures do not load** but everything else does: the bucket or its
    key. The log shows the S3 error. Check the five `S3_*` settings and the
@@ -153,9 +159,9 @@ UTC, kept 15 days (57 for Sunday's). All are encrypted with
 Cloudflare R2 each night. The details are in the projects repo,
 `infra/apps/_postgres/README.md`.
 
-No restore of this database is on record. Whether last night's dump of it is
-in the bucket is **not verified**. To prove both without touching the live
-data, on `apps-01`:
+Joel tested a restore on 23 November 2026: that night's dump went into a
+scratch database, and its 3 tables and 4,717 rows matched the live ones. To
+test again without touching the live data, on `apps-01`:
 
 ```bash
 cd /srv/db && sudo bin/dump-restore-test shinyashimada
@@ -254,7 +260,7 @@ is needed for a key change.
 | `SITE_PASSCODE` | Joel chooses it. A shared passphrase, not a generated key | Every device. Shin and Joel type the new one on each phone and laptop, here and on joelmharvey.com's library, which sends the same passcode to this site. Until then a device gets 401 and keeps its unsent edits; they are pushed once the new passcode is entered. A device still sending the old one counts as one wrong passcode, not ten, so it does not lock the household out. Also update it wherever `scripts/import-images.mjs` is run from | A gated route with the new passcode answers 200 and with the old one 401 |
 | `DATABASE_URL` | The role's password is set in Postgres. The kit's `new-db.sh` made the role and wrote the URL to `/etc/postgres/apps/shinyashimada.url` (**not verified** that this database was made that way, nor the role's name) | Nothing for visitors if the three places change together: `ALTER ROLE ... PASSWORD` in the cluster, the URL in `/etc/shinyashimada/app.env`, and the kit's `.url` file. Between the first and the restart, the store, the library and the vocabulary fail and the pages run device-only | `/api/store?health=1` says `"database": true` |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Hetzner console, the Object Storage project that holds the app-files buckets: make a new key, set it, restart, then delete the old key | Pictures, the passcode-guess counters and the review counters fail between deleting the old key and the restart, so set the new one first. The nightly offsite copy reads its own key from `/etc/app-files.env`; whether that is this same key is **not verified**. If it is, change it there too or the offsite run fails | A vocabulary picture loads; the log has no S3 error |
-| `SENTRY_DSN` | GlitchTip, the project's settings. Joel made the project and set the DSN (his count, 23 November 2026) | Nothing for visitors. Without it no error is sent anywhere | Nothing to see until an error happens; none from the running app has been seen in GlitchTip yet. The container starts as before |
+| `SENTRY_DSN` | GlitchTip, the project's settings. Joel made the project and set the DSN (his count, 23 November 2026) | Nothing for visitors. Without it no error is sent anywhere | Nothing to see until an error happens. The container starts as before |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_FORCE_PATH_STYLE` | Not secrets. They change only if the bucket moves | | |
 | `ANTHROPIC_API_KEY` (and the optional `ANTHROPIC_WORKSPACE_ID`) | Anthropic Console, API keys: create the new key, set it, restart, then delete the old one | Only `/api/vocab-review` (marking a sentence in ¡Vamos, Español!). With no key it answers 503 `no_api_key`; nothing else on the site uses it | Mark one sentence in the writing pad |
 | `TRELLO_KEY`, `TRELLO_TOKEN` | Trello's Power-Up admin page: the API key, and a token for the account with read and write scope. The token has an expiry chosen when it is made; the current one's date is not recorded anywhere, so write the new date in the fleet's status file | The morning sync and the Trello panel. A lapsed or revoked token shows in the panel as unauthorised, and the 21:00 UTC run logs a failure. The board and list chosen in the panel are kept in the database, not in the token, so they survive. Revoke the old token on Trello afterwards | Balcony, Data, *Trello sync*, *Sync now* |
@@ -274,8 +280,9 @@ script each:
 
 - `NETLIFY_SITE_ID`, `NETLIFY_AUTH_TOKEN`: `scripts/copy-blobs-to-s3.mjs`,
   the one-off copy of pictures out of Netlify Blobs. A personal access token
-  from Netlify's user settings. Once the Netlify site is deleted the script
-  has nothing to read: revoke the token there.
+  from Netlify's user settings. The Netlify team was deleted on 17 November
+  2026, so the script has nothing left to read. Revoke the token if it still
+  exists.
 - `ONENOTE_ACCESS_TOKEN`, or `ONENOTE_CLIENT_ID` with `ONENOTE_TENANT`:
   `scripts/onenote-sync.mjs`. Short-lived Microsoft Graph tokens;
   `docs/onenote-import.md` says how to get one. `.onenote-token.json` is in
@@ -288,12 +295,13 @@ once.
 
 ## Still open
 
-- Nothing outside the server asks the health paths, so a stopped container
-  is found by Shin. The site is due to go on the private watch.
-- `SENTRY_DSN` is set, but no real error from the running app has been seen
-  in GlitchTip, so nobody has proved an error arrives there.
-- No fire drill and no restore of this database is on record.
-- Whether the old Netlify site and the Neon database in Singapore have been
-  deleted is **not verified**. If Netlify still has `TRELLO_KEY` and
-  `TRELLO_TOKEN` set, its sync and the server's both run at 21:00 UTC and
-  post duplicate cards (README, the moving checklist, step 8).
+- No fire drill of this site is on record, so nobody has seen the watch's
+  "is down" mail for it.
+- The app's own error reporter has not been seen to send an error to
+  GlitchTip. The test error of 23 November 2026 was sent by a script inside
+  the container.
+- The Trello token's expiry date is not written down.
+
+Closed: Joel deleted the Netlify team on 17 November 2026 and the Neon
+account on 6 December. The old site, its Trello sync and the old database are
+gone.
