@@ -39,18 +39,32 @@ if(data){phrase=data.phrase;$('key').value=data.key;$('speed').value=data.speed}
 function save(){try{localStorage.koto1=JSON.stringify({phrase,key:$('key').value,speed:$('speed').value});$('saved').textContent='このブラウザに音列・調子・速さを保存しました'}catch{$('saved').textContent='保存できません'}}
 function midi(i){return 60+Number($('key').value)+[0,-7,-5,-4,0,1,5,7,8,12,13,17,19][i]}
 function label(n){return pitches[n%12]+(Math.floor(n/12)-1)}
+// Safari on iPhone and iPad mutes Web Audio while the ring switch is on
+// silent, and after the microphone has been used it keeps playing through
+// the earpiece. Telling it what the page is doing fixes both.
+function route(type){try{if(navigator.audioSession)navigator.audioSession.type=type}catch{}}
+function context(){
+if(!audio){audio=new(window.AudioContext||window.webkitAudioContext)();route('playback')}
+return audio
+}
 function sound(i){
-audio??=new AudioContext()
-if(audio.state==='suspended')audio.resume()
-let t=audio.currentTime,click=i===13,f=click?1100:440*2**((midi(i)-69)/12)
+context()
+let click=i===13,f=click?1100:440*2**((midi(i)-69)/12)
 if(!click){
 $('note').textContent=names[i]+'　'+label(midi(i))+'　'+f.toFixed(1)+' Hz'
 for(let [j,b] of [...$('strings').children].entries())b.classList.toggle('active',j===i)
 }
+// Safari starts a context suspended, and leaves it "interrupted" after a
+// call or a tab switch. A note scheduled before it runs is lost, so wait.
+if(audio.state==='running')tone(f,click)
+else audio.resume().then(()=>tone(f,click),()=>{})
+}
+function tone(f,click){
+let t=audio.currentTime+.01
 for(let h=1;h<=(click?1:5);h++){
 let o=audio.createOscillator(),g=audio.createGain(),end=t+(click?.055:1.7/h)
 o.frequency.value=f*h;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.19/h,t+.004);g.gain.exponentialRampToValueAtTime(.0001,end)
-o.connect(g).connect(audio.destination);o.start(t);o.stop(end)
+o.connect(g);g.connect(audio.destination);o.start(t);o.stop(end)
 }}
 function stop(){closeMic();clearTimeout(timer);mode='';$('play').textContent='▶ 再生';$('scale').textContent='全絃を聴く';$('tick').textContent='メトロノーム ▶';document.querySelectorAll('#seq .active,#strings .active').forEach(b=>b.classList.remove('active'))}
 function run(kind,j=0,force=false){
@@ -135,6 +149,7 @@ function closeMic(){
   clearInterval(old.timer)
   old.source?.disconnect()
   old.stream?.getTracks().forEach(track=>track.stop())
+  route('playback')
   $('mic').textContent='マイクをオン'
   $('mic').setAttribute('aria-pressed','false')
   resetMeter()
@@ -151,7 +166,8 @@ $('mic').onclick=async()=>{
   $('mic').setAttribute('aria-pressed','true')
   $('reading').textContent='マイクの許可を待っています…'
   try{
-    audio??=new AudioContext()
+    context()
+    route('play-and-record')
     await audio.resume()
     if(current!==session)return
     const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})
