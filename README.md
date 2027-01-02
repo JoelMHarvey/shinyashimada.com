@@ -378,11 +378,9 @@ deleted the Netlify team on 17 November 2026 and the Neon account on
    cards, and the stale one re-posts jobs already done.
 9. **After.** Run the picture copy again; check the balcony, the library,
    a vocabulary deck, a picture and, the next morning, the Trello sync in
-   the container's log (`[cron] balcony-trello-sync ran: 200`). Keep the
-   Netlify site and Neon database for two weeks as the way back (until the
-   delegation has moved everyone, Netlify's copy also takes writes into Neon:
-   check `store_records` there for anything newer than the switch), then
-   delete the site.
+   the container's log (`[cron] balcony-trello-sync ran: 200`). The plan
+   was to keep the Netlify site and Neon database for two weeks as the way
+   back, then delete them. Both are deleted now (dates above).
 
 ### What does not work the same way
 

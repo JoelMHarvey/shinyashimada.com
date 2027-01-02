@@ -127,7 +127,9 @@ Work down the list and stop when something is wrong.
 
    Both ways wait for the older image to be healthy, and both hold the site:
    no deploy goes out until you press Release on the Deploys page. Once `main`
-   is fixed, press Release, then Deploy.
+   is fixed, press Release, then Deploy. If the Deploys page is down, take the
+   hold off on `apps-01` with `sudo deploy-app release shinyashimada`. That
+   deploys nothing by itself.
 
    If `deploy-app` itself is the trouble, set the tag by hand. In
    `/srv/shinyashimada`, change `APP_REF=` in `.env` to the older tag and run
